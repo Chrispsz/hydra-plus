@@ -36,7 +36,6 @@ import { logger } from "../logger";
 import { db, downloadsSublevel, gamesSublevel, levelKeys } from "@main/level";
 import { GameFilesManager } from "../game-files-manager";
 import {
-  DEFAULT_DOWNLOAD_USER_AGENT,
   JsHttpDownloader,
 } from "./js-http-downloader";
 import {
@@ -51,6 +50,7 @@ import {
 } from "../download-layout-state";
 import { shouldFinalizeDownload } from "./download-completion";
 import { describeErrorCause } from "@main/helpers/download-error-handler";
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 import {
   DISK_SPACE_CHECK_INTERVAL_MS,
   getDownloadDiskSpace,
@@ -1719,7 +1719,7 @@ export class DownloadManager {
       (key) => key.toLowerCase() === "user-agent"
     );
     if (!hasUserAgentHeader) {
-      headers["User-Agent"] = DEFAULT_DOWNLOAD_USER_AGENT;
+      headers["User-Agent"] = browserUserAgent;
     }
 
     const hasAcceptEncoding = Object.keys(headers).some(
