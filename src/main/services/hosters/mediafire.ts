@@ -1,4 +1,5 @@
 import fetch from "node-fetch";
+import { browserUserAgent } from "@main/helpers/browser-user-agent";
 
 export class MediafireApi {
   private static readonly validMediafireIdentifierDL = /^[a-zA-Z0-9]+$/m;
@@ -13,6 +14,7 @@ export class MediafireApi {
       const processedUrl = this.processUrl(mediafireUrl);
       const response = await fetch(processedUrl, {
         signal: AbortSignal.timeout(30_000),
+        headers: { "User-Agent": browserUserAgent },
       });
 
       if (!response.ok) throw new Error("Failed to fetch Mediafire page");
