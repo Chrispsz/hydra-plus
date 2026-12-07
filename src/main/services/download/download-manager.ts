@@ -35,9 +35,7 @@ import os from "node:os";
 import { logger } from "../logger";
 import { db, downloadsSublevel, gamesSublevel, levelKeys } from "@main/level";
 import { GameFilesManager } from "../game-files-manager";
-import {
-  JsHttpDownloader,
-} from "./js-http-downloader";
+import { JsHttpDownloader } from "./js-http-downloader";
 import {
   clampProgress,
   isRetryableHttpStatus,

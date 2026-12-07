@@ -1,10 +1,6 @@
 import axios from "axios";
 import { logger } from "@main/services";
-<<<<<<< HEAD
-=======
 import { browserUserAgent } from "@main/helpers/browser-user-agent";
-import { isMultipartHosterDownloadsEnabled } from "../download/multipart-hoster-feature";
->>>>>>> 705e41163 (fix(downloads): send a random browser User-Agent to hosters)
 
 export async function extractHosterFilename(
   url: string,
