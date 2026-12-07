@@ -45,6 +45,99 @@ const toSegments = (value: string) =>
 
 const basenameOf = (relativePath: string) => toSegments(relativePath).at(-1);
 
+// Games that are missing from the remote executable catalogue still deserve
+// an automatic executable bind. This is the conservative generic scan:
+// real game binaries only, with the usual installer/runtime junk filtered out.
+const GENERIC_EXECUTABLE_EXTENSIONS: Partial<
+  Record<NodeJS.Platform, Set<string>>
+> = {
+  win32: new Set(["exe"]),
+  linux: new Set(["exe", "appimage", "sh", "x86_64", "x86", "run", "bin"]),
+};
+
+const GENERIC_EXCLUDED_NAME_PATTERN =
+  /(unins\d*|uninstall|setup|install\d*|update|redist|configuration|configurator|settings|config|crash|sentry|eac|easyanticheat|battleye|beservice|languages?|changelog|readme|help)/;
+
+const stripExecutableExtension = (basename: string) =>
+  basename.replace(/\.[^.]+$/, "");
+
+const tokenizeForTitleMatch = (value: string) =>
+  value
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+const squashForTitleMatch = (value: string) =>
+  value.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+const titleSimilarityOf = (executableStem: string, gameTitle: string) => {
+  const squashedStem = squashForTitleMatch(executableStem);
+  const squashedTitle = squashForTitleMatch(gameTitle);
+
+  if (!squashedStem || !squashedTitle) return 0;
+
+  if (
+    squashedStem.includes(squashedTitle) ||
+    squashedTitle.includes(squashedStem)
+  ) {
+    return 2;
+  }
+
+  const titleTokens = tokenizeForTitleMatch(gameTitle);
+  if (titleTokens.length === 0) return 0;
+
+  const stemTokens = tokenizeForTitleMatch(executableStem);
+  const matched = titleTokens.filter((token) =>
+    stemTokens.includes(token)
+  ).length;
+
+  // One token shy of the full title still counts (subtitles, "the", etc.).
+  return matched >= Math.max(1, titleTokens.length - 1) ? 1 : 0;
+};
+
+export const rankGenericExecutableCandidates = (
+  relativeFilePaths: string[],
+  gameTitle: string,
+  platform: NodeJS.Platform
+): string | null => {
+  const extensions = GENERIC_EXECUTABLE_EXTENSIONS[platform];
+  if (!extensions || extensions.size === 0) return null;
+
+  const candidates = relativeFilePaths.filter((filePath) => {
+    const basename = basenameOf(filePath);
+    if (!basename) return false;
+
+    const extension = basename.includes(".")
+      ? basename.slice(basename.lastIndexOf(".") + 1).toLowerCase()
+      : "";
+    if (!extension || !extensions.has(extension)) return false;
+
+    return !isRedistributablePath(filePath);
+  });
+
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+
+  const scoreOf = (relativePath: string) => {
+    const basename = basenameOf(relativePath)!;
+    const stem = stripExecutableExtension(basename);
+
+    return [
+      -titleSimilarityOf(stem, gameTitle),
+      GENERIC_EXCLUDED_NAME_PATTERN.test(stem) ? 1 : 0,
+      toSegments(relativePath).length,
+    ];
+  };
+
+  return [...candidates].sort(
+    (a, b) =>
+      scoreOf(a)[0] - scoreOf(b)[0] ||
+      scoreOf(a)[1] - scoreOf(b)[1] ||
+      scoreOf(a)[2] - scoreOf(b)[2] ||
+      a.localeCompare(b)
+  )[0];
+};
+
 export const isRedistributableDirectory = (directoryName: string) =>
   REDIST_DIRECTORIES.has(directoryName.toLowerCase());
 

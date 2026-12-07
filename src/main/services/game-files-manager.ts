@@ -1,7 +1,10 @@
 import { ASSETS_PATH } from "@main/constants";
 import { getGameAssets } from "@main/events/catalogue/get-game-assets";
 import { getDirectorySize } from "@main/events/helpers/get-directory-size";
-import { findGameExecutableInFolder } from "@main/helpers/find-game-executable";
+import {
+  findGameExecutableInFolder,
+  findGenericGameExecutableInFolder,
+} from "@main/helpers/find-game-executable";
 import { updateGameExecutablePath } from "@main/helpers/update-executable-path";
 import { db, downloadsSublevel, gamesSublevel, levelKeys } from "@main/level";
 import { FILE_EXTENSIONS_TO_EXTRACT, removeSymbolsFromName } from "@shared";
@@ -381,17 +384,30 @@ export class GameFilesManager {
         gamesSublevel.get(this.gameKey),
       ]);
 
-      if (!download || !game || game.executablePath) {
+      if (!download || !game) {
+        logger.log(
+          `[GameFilesManager] No download/game record to bind an executable for ${this.objectId}`
+        );
         return;
       }
+
+      if (game.executablePath) {
+        logger.log(
+          `[GameFilesManager] Game ${this.objectId} already has an executable path`
+        );
+        return;
+      }
+
+      // The catalogue is lazy-loaded: give it one chance to arrive before
+      // deciding whether this game is simply not listed in it.
+      await GameExecutables.ensureLoaded();
 
       const executables = GameExecutables.getExecutablesForGame(this.objectId);
 
-      if (!executables || executables.length === 0) {
-        return;
-      }
-
       if (!download.folderName) {
+        logger.log(
+          `[GameFilesManager] Download ${this.objectId} has no folder name; skipping executable search`
+        );
         return;
       }
 
@@ -401,32 +417,54 @@ export class GameFilesManager {
       );
 
       if (!fs.existsSync(gameFolderPath)) {
+        logger.log(
+          `[GameFilesManager] Game folder ${gameFolderPath} is gone; skipping executable search`
+        );
         return;
       }
 
-      const foundExePath = await findGameExecutableInFolder(
-        gameFolderPath,
-        executables
+      let foundExePath: string | null = null;
+
+      if (executables && executables.length > 0) {
+        foundExePath = await findGameExecutableInFolder(
+          gameFolderPath,
+          executables
+        );
+      }
+
+      if (!foundExePath) {
+        // Games missing from the catalogue (indie titles, new releases) fall
+        // back to a generic scan instead of failing silently.
+        foundExePath = await findGenericGameExecutableInFolder(
+          gameFolderPath,
+          game.title,
+          process.platform
+        );
+      }
+
+      if (!foundExePath) {
+        logger.log(
+          `[GameFilesManager] No executable found for "${game.title}" (${this.objectId}) in ${gameFolderPath}`
+        );
+        return;
+      }
+
+      logger.info(
+        `[GameFilesManager] Auto-detected executable for ${this.objectId}: ${foundExePath}`
       );
 
-      if (foundExePath) {
-        logger.info(
-          `[GameFilesManager] Auto-detected executable for ${this.objectId}: ${foundExePath}`
-        );
+      const updatedGame = updateGameExecutablePath(game, foundExePath);
 
-        const updatedGame = updateGameExecutablePath(game, foundExePath);
+      await gamesSublevel.put(this.gameKey, { ...updatedGame });
+      void runAutomaticCloudSaveSync(
+        this.objectId,
+        this.shop,
+        "environment-changed"
+      );
 
-        await gamesSublevel.put(this.gameKey, { ...updatedGame });
-        void runAutomaticCloudSaveSync(
-          this.objectId,
-          this.shop,
-          "environment-changed"
-        );
+      WindowManager.sendToAppWindows("on-library-batch-complete");
 
-        WindowManager.sendToAppWindows("on-library-batch-complete");
-
-        await this.createDesktopShortcutForGame(game.title);
-      }
+      await this.createDesktopShortcutForGame(game.title);
     } catch (err) {
       logger.error(
         `[GameFilesManager] Error searching for executable: ${this.objectId}`,
