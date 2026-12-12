@@ -882,7 +882,12 @@
     "clear": "Limpar",
     "no_directory_selected": "Nenhum diretório selecionado",
     "download_sources_sync_error": "Não foi possível sincronizar as fontes",
-    "download_source_remove_error": "Não foi possível remover a fonte"
+    "download_source_remove_error": "Não foi possível remover a fonte",
+    "diagnostics": "Diagnósticos",
+    "diagnostics_export": "Exportar diagnóstico",
+    "diagnostics_exporting": "Exportando...",
+    "diagnostics_exported_title": "Diagnóstico exportado",
+    "diagnostics_export_failed": "Falha ao exportar o diagnóstico"
   },
   "system_tray": {
     "open": "Abrir Hydra",

@@ -916,7 +916,12 @@
     "download_sources_sync_error": "Failed to sync download sources",
     "download_source_remove_error": "Failed to remove download source",
     "proton_version_auto": "Automatic (global default or latest Proton CachyOS)",
-    "proton_source_compatibility_tools": "Installed in Steam's compatibilitytools.d"
+    "proton_source_compatibility_tools": "Installed in Steam's compatibilitytools.d",
+    "diagnostics": "Diagnostics",
+    "diagnostics_export": "Export diagnostics",
+    "diagnostics_exporting": "Exporting...",
+    "diagnostics_exported_title": "Diagnostics exported",
+    "diagnostics_export_failed": "Failed to export diagnostics"
   },
   "system_tray": {
     "open": "Open Hydra",

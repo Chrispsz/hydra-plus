@@ -622,6 +622,7 @@ declare global {
     ) => () => Electron.IpcRenderer;
     checkForUpdates: () => Promise<boolean>;
     restartAndInstallUpdate: () => Promise<void>;
+    exportDiagnostics: () => Promise<string>;
 
     /* Auth */
     startGoogleAuth: () => Promise<{ linked: true }>;

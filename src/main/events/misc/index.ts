@@ -1,6 +1,7 @@
 import "./can-install-common-redist";
 import "./close-game-launcher-window";
 import "./show-game-launcher-window";
+import "./export-diagnostics";
 import "./get-app-session-id";
 import "./get-image-data-url";
 import "./get-processed-image";

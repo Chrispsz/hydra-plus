@@ -3,10 +3,7 @@ import axios, { isAxiosError } from "axios";
 import { db, levelKeys } from "@main/level";
 import { logger } from "@main/services/logger";
 
-import {
-  resolveGoogleClientId,
-  resolveGoogleClientSecret,
-} from "./config";
+import { resolveGoogleClientId, resolveGoogleClientSecret } from "./config";
 import {
   clearDriveReauthRequired,
   markDriveReauthRequired,

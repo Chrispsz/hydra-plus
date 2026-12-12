@@ -12,6 +12,7 @@ import {
 import type { DownloadDirectoryPreference, UserPreferences } from "@types";
 import { settingsContext } from "@renderer/context";
 import { useAppSelector } from "@renderer/hooks";
+import { useToast } from "@renderer/hooks/use-toast";
 import languageResources from "@locales";
 import {
   prepareDefaultDownloadPathSync,
@@ -69,6 +70,8 @@ const buildForm = (
 export function SettingsContextGeneral() {
   const { t } = useTranslation("settings");
   const { updateUserPreferences } = useContext(settingsContext);
+  const { showSuccessToast, showErrorToast } = useToast();
+  const [isExportingDiagnostics, setIsExportingDiagnostics] = useState(false);
 
   const userPreferences = useAppSelector(
     (state) => state.userPreferences.value
@@ -104,6 +107,21 @@ export function SettingsContextGeneral() {
     const value = event.target.value;
     handleChange({ language: value });
     changeLanguage(value);
+  };
+
+  const handleExportDiagnostics = async () => {
+    setIsExportingDiagnostics(true);
+    try {
+      const exportedPath = await window.electron.exportDiagnostics();
+      showSuccessToast(t("diagnostics_exported_title"), exportedPath, 10_000);
+    } catch (error) {
+      showErrorToast(
+        t("diagnostics_export_failed"),
+        error instanceof Error ? error.message : String(error)
+      );
+    } finally {
+      setIsExportingDiagnostics(false);
+    }
   };
 
   const handleChooseDownloadsPath = async () => {
@@ -273,6 +291,20 @@ export function SettingsContextGeneral() {
           />
         </div>
       )}
+
+      <div className="settings-context-panel__group">
+        <h3>{t("diagnostics")}</h3>
+
+        <Button
+          theme="outline"
+          disabled={isExportingDiagnostics}
+          onClick={handleExportDiagnostics}
+        >
+          {isExportingDiagnostics
+            ? t("diagnostics_exporting")
+            : t("diagnostics_export")}
+        </Button>
+      </div>
 
       <DownloadDirectoryReplacementModal
         visible={downloadDirectoryReplacement !== null}

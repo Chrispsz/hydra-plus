@@ -972,6 +972,7 @@ contextBridge.exposeInMainWorld("electron", {
   },
   checkForUpdates: () => ipcRenderer.invoke("checkForUpdates"),
   restartAndInstallUpdate: () => ipcRenderer.invoke("restartAndInstallUpdate"),
+  exportDiagnostics: () => ipcRenderer.invoke("exportDiagnostics"),
 
   /* Auth */
   startGoogleAuth: () => ipcRenderer.invoke("startGoogleAuth"),

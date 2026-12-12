@@ -1,0 +1,123 @@
+import { app } from "electron";
+import fs from "node:fs/promises";
+import path from "node:path";
+
+import { logsPath } from "@main/constants";
+import { db, levelKeys } from "@main/level";
+import { isGoogleClientIdConfiguredAtBuildTime } from "./cloud-save/remote-store/google-drive/config";
+import {
+  isGoogleDriveLinked,
+  isGoogleDriveTokenPlaintextFallback,
+} from "./cloud-save/remote-store/google-drive/drive-token-store";
+import type { UserPreferences } from "@types";
+
+/**
+ * Diagnostic dossier: everything support needs to debug a user report, and
+ * nothing that grants account access. Tokens (Google Drive refresh/access)
+ * are never read into the dossier; only link status flags are reported.
+ */
+
+const LOG_TAIL_LINES = 200;
+
+const readTail = async (fileName: string): Promise<string> => {
+  const filePath = path.join(logsPath, fileName);
+
+  try {
+    const content = await fs.readFile(filePath, "utf8");
+    const lines = content.split(/\r?\n/);
+    const tail =
+      lines.length > LOG_TAIL_LINES
+        ? `[... ${lines.length - LOG_TAIL_LINES} earlier lines omitted ...]\n` +
+          lines.slice(-LOG_TAIL_LINES).join("\n")
+        : content.trimEnd();
+
+    return tail.length > 0 ? tail : "(empty)";
+  } catch {
+    return "(not created yet)";
+  }
+};
+
+const buildDiagnosticsDossier = async (): Promise<string> => {
+  const preferences = await db
+    .get<string, UserPreferences | null>(levelKeys.userPreferences, {
+      valueEncoding: "json",
+    })
+    .catch(() => null);
+
+  const [driveLinked, tokenPlaintextFallback] = await Promise.all([
+    isGoogleDriveLinked().catch(() => false),
+    isGoogleDriveTokenPlaintextFallback().catch(() => false),
+  ]);
+
+  const sections: string[] = [];
+
+  sections.push(
+    [
+      "Hydra Plus diagnostics",
+      `generated_at: ${new Date().toISOString()}`,
+      "",
+      "app:",
+      `  version: ${app.getVersion()}`,
+      `  platform: ${process.platform}`,
+      `  arch: ${process.arch}`,
+      `  electron: ${process.versions.electron}`,
+      `  chrome: ${process.versions.chrome}`,
+      `  node: ${process.versions.node}`,
+    ].join("\n")
+  );
+
+  sections.push(
+    [
+      "cloud save (google drive):",
+      `  linked: ${driveLinked}`,
+      `  client_configured_at_build: ${isGoogleClientIdConfiguredAtBuildTime()}`,
+      `  client_configured_at_runtime: ${Boolean(
+        preferences?.googleDriveClientId
+      )}`,
+      `  token_plaintext_fallback: ${tokenPlaintextFallback}`,
+      `  periodic_sync_minutes: ${
+        preferences?.cloudSavePeriodicSyncMinutes ?? "(default 30)"
+      }`,
+      `  snapshot_retention: ${
+        preferences?.cloudSaveSnapshotRetention ?? "(default 20)"
+      }`,
+    ].join("\n")
+  );
+
+  sections.push(
+    [
+      "settings (update/download relevant):",
+      `  enable_auto_install: ${
+        preferences?.enableAutoInstall ?? "(default true)"
+      }`,
+      `  downloads_path: ${preferences?.downloadsPath ?? "(default)"}`,
+      `  seed_after_download: ${
+        preferences?.seedAfterDownloadComplete ?? "(default false)"
+      }`,
+      `  max_download_speed_bytes: ${
+        preferences?.maxDownloadSpeedBytesPerSecond ?? "(unlimited)"
+      }`,
+    ].join("\n")
+  );
+
+  for (const logFile of ["logs.txt", "info.txt", "error.txt", "network.txt"]) {
+    sections.push([`log ${logFile}:`, await readTail(logFile)].join("\n"));
+  }
+
+  return sections.join("\n\n") + "\n";
+};
+
+export const exportDiagnostics = async (): Promise<string> => {
+  const dossier = await buildDiagnosticsDossier();
+
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  const fileName = `hydra-plus-diagnostics-${stamp}.txt`;
+
+  const targetDirectory = app.getPath("downloads");
+  await fs.mkdir(targetDirectory, { recursive: true });
+
+  const targetPath = path.join(targetDirectory, fileName);
+  await fs.writeFile(targetPath, dossier, "utf8");
+
+  return targetPath;
+};
