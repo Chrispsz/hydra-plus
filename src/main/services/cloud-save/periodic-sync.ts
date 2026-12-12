@@ -111,10 +111,15 @@ export const runPeriodicCloudSaveSync = async (): Promise<void> => {
           });
         }
       } catch (error) {
+        // Drive/Cloud errors carry their actionable code in `message`
+        // ("google_drive_reauth_required", "google_drive_quota_exceeded",
+        // …) — the name alone is always a useless "Error".
         logger.warn("[Cloud Save] Periodic sync failed", {
           shop: game.shop,
           objectId: game.objectId,
           errorName: error instanceof Error ? error.name : "UnknownError",
+          errorMessage:
+            error instanceof Error ? error.message : String(error),
         });
       }
     }

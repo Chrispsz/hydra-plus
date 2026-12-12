@@ -3,7 +3,10 @@ import axios, { isAxiosError } from "axios";
 import { db, levelKeys } from "@main/level";
 import { logger } from "@main/services/logger";
 
-import { resolveGoogleClientId } from "./config";
+import {
+  resolveGoogleClientId,
+  resolveGoogleClientSecret,
+} from "./config";
 import {
   clearDriveReauthRequired,
   markDriveReauthRequired,
@@ -157,18 +160,27 @@ const requestFreshAccessToken = async (): Promise<string> => {
 
   let data: { access_token: string; expires_in: number };
   try {
+    const refreshTokenParams = new URLSearchParams({
+      client_id: await resolveGoogleClientId(),
+      refresh_token: refreshToken,
+      grant_type: "refresh_token",
+    });
+
+    // The same client whose authorization-code exchange requires the
+    // secret also requires it on the refresh grant — sending the token
+    // without it was answered with 401 invalid_client, which surfaced as
+    // "reauth required" an hour after every successful link.
+    const clientSecret = await resolveGoogleClientSecret();
+    if (clientSecret) {
+      refreshTokenParams.set("client_secret", clientSecret);
+    }
+
     ({ data } = await axios.post<{
       access_token: string;
       expires_in: number;
-    }>(
-      TOKEN_ENDPOINT,
-      new URLSearchParams({
-        client_id: await resolveGoogleClientId(),
-        refresh_token: refreshToken,
-        grant_type: "refresh_token",
-      }),
-      { timeout: TOKEN_REFRESH_TIMEOUT_MS }
-    ));
+    }>(TOKEN_ENDPOINT, refreshTokenParams, {
+      timeout: TOKEN_REFRESH_TIMEOUT_MS,
+    }));
   } catch (error) {
     logger.error("Google Drive token refresh failed", error);
     throw toTokenRefreshError(error);
