@@ -63,6 +63,30 @@ export const loadState = async () => {
     }
   );
 
+  // One-shot migration: pre-v4.2.0 installs persisted the old opt-in
+  // default (enableAutoInstall=false) and never saw the AppImage in-place
+  // updater — their update banner always degraded to the releases page.
+  // Flip them once to the opt-out default; an explicit uncheck afterwards
+  // is respected forever.
+  if (
+    userPreferences?.enableAutoInstall === false &&
+    userPreferences.autoInstallDefaultMigrated !== true
+  ) {
+    await db.put<string, UserPreferences>(
+      levelKeys.userPreferences,
+      {
+        ...userPreferences,
+        enableAutoInstall: true,
+        autoInstallDefaultMigrated: true,
+      },
+      { valueEncoding: "json" }
+    );
+
+    logger.log(
+      "[Startup] Migrated legacy auto-install preference to the enabled default"
+    );
+  }
+
   Wine.syncUserPreferences(userPreferences);
 
   // Ensure the default games library directory exists so fresh installs

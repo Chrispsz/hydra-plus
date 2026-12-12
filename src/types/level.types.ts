@@ -177,6 +177,12 @@ export interface UserPreferences {
   launchToLibraryPage?: boolean;
   disableNsfwAlert?: boolean;
   enableAutoInstall?: boolean;
+  /**
+   * One-shot marker: legacy installs persisted enableAutoInstall=false with
+   * the old opt-in default and were migrated to the opt-out default.
+   * An explicit uncheck after the migration is respected forever.
+   */
+  autoInstallDefaultMigrated?: boolean;
   seedAfterDownloadComplete?: boolean;
   showDownloadSpeedInMegabits?: boolean;
   showDownloadSpeedInMegabytes?: boolean;

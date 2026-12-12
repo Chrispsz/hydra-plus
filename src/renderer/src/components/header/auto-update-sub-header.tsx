@@ -28,6 +28,9 @@ export function AutoUpdateSubHeader() {
   const [isReadyToInstall, setIsReadyToInstall] = useState(false);
   const [newVersion, setNewVersion] = useState<string | null>(null);
   const [isAutoInstallAvailable, setIsAutoInstallAvailable] = useState(false);
+  // A failed auto download falls back to the visible releases-page link
+  // instead of silently waiting forever.
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   const [portableRelease, setPortableRelease] =
     useState<PortableReleaseInfo | null>(null);
@@ -50,6 +53,10 @@ export function AutoUpdateSubHeader() {
 
         if (event.type == "update-downloaded") {
           setIsReadyToInstall(true);
+        }
+
+        if (event.type == "update-error") {
+          setUpdateError(event.message);
         }
       }
     );
@@ -143,7 +150,9 @@ export function AutoUpdateSubHeader() {
     );
   }
 
-  if (!isAutoInstallAvailable) {
+  // No auto install available, or the auto download failed: fall back to
+  // the releases page instead of a silent banner.
+  if (!isAutoInstallAvailable || (updateError && !isReadyToInstall)) {
     return (
       <header className="auto-update-sub-header">
         <Link

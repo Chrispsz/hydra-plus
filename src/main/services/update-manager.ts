@@ -58,6 +58,16 @@ export class UpdateManager {
       })
       .on("update-downloaded", () => {
         this.sendEvent({ type: "update-downloaded" });
+      })
+      // Without this listener a failed download (404, sha512 mismatch,
+      // network) left the banner waiting forever with no feedback — the
+      // user just assumed OTA was broken and went manual.
+      .on("error", (error: Error) => {
+        logger.warn("Auto update error", error);
+        this.sendEvent({
+          type: "update-error",
+          message: error?.message ?? String(error),
+        });
       });
 
     const isAutoInstallAvailable = await this.isAutoInstallEnabled();

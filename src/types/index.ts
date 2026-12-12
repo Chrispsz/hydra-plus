@@ -175,7 +175,8 @@ export interface SteamGame {
 
 export type AppUpdaterEvent =
   | { type: "update-available"; info: { version: string } }
-  | { type: "update-downloaded" };
+  | { type: "update-downloaded" }
+  | { type: "update-error"; message: string };
 
 /* Events */
 export interface StartGameDownloadPayload {

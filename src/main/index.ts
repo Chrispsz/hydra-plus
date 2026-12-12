@@ -38,10 +38,15 @@ crashReporter.start({
 
 const { autoUpdater } = updater;
 
+// Empty-string CI variables (unset GitHub vars expand to "") must not
+// override the defaults — ?? alone lets them through and breaks the feed.
+const updateFeedOwner = import.meta.env.MAIN_VITE_UPDATE_OWNER || "Chrispsz";
+const updateFeedRepo = import.meta.env.MAIN_VITE_UPDATE_REPO || "hydra-plus";
+
 autoUpdater.setFeedURL({
   provider: "github",
-  owner: import.meta.env.MAIN_VITE_UPDATE_OWNER ?? "Chrispsz",
-  repo: import.meta.env.MAIN_VITE_UPDATE_REPO ?? "hydra-plus",
+  owner: updateFeedOwner,
+  repo: updateFeedRepo,
 });
 
 autoUpdater.logger = logger;
