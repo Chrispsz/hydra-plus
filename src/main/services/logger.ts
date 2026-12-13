@@ -2,6 +2,8 @@ import { logsPath } from "@main/constants";
 import log from "electron-log";
 import path from "path";
 
+import { sanitizeLoggedValue } from "./log-redaction";
+
 type DepthAwareTransport = log.Transport & { depth: number };
 
 const networkLog = log.create({ logId: "network" });
@@ -23,6 +25,21 @@ log.transports.file.resolvePathFn = (
 
   return path.join(logsPath, "logs.txt");
 };
+
+/**
+ * Last line of defense against secret leaks in the log files: replaces
+ * axios errors (serialized `config` includes Authorization headers and
+ * OAuth request bodies with refresh tokens) with a secret-free summary
+ * and masks known token shapes in plain-string arguments. Applied to both
+ * logger instances before any transport serializes the data.
+ */
+const redactionHook: log.Hook = (message) => {
+  message.data = message.data.map(sanitizeLoggedValue);
+  return message;
+};
+
+log.hooks.push(redactionHook);
+networkLog.hooks.push(redactionHook);
 
 log.errorHandler.startCatching({
   showDialog: false,

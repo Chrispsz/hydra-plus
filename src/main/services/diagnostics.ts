@@ -9,12 +9,15 @@ import {
   isGoogleDriveLinked,
   isGoogleDriveTokenPlaintextFallback,
 } from "./cloud-save/remote-store/google-drive/drive-token-store";
+import { redactSecrets } from "./log-redaction";
 import type { UserPreferences } from "@types";
 
 /**
  * Diagnostic dossier: everything support needs to debug a user report, and
  * nothing that grants account access. Tokens (Google Drive refresh/access)
  * are never read into the dossier; only link status flags are reported.
+ * Log tails also pass through the shared redaction pass — they can contain
+ * secrets that older builds logged by accident.
  */
 
 const LOG_TAIL_LINES = 200;
@@ -25,11 +28,12 @@ const readTail = async (fileName: string): Promise<string> => {
   try {
     const content = await fs.readFile(filePath, "utf8");
     const lines = content.split(/\r?\n/);
-    const tail =
+    const tail = redactSecrets(
       lines.length > LOG_TAIL_LINES
         ? `[... ${lines.length - LOG_TAIL_LINES} earlier lines omitted ...]\n` +
-          lines.slice(-LOG_TAIL_LINES).join("\n")
-        : content.trimEnd();
+            lines.slice(-LOG_TAIL_LINES).join("\n")
+        : content.trimEnd()
+    );
 
     return tail.length > 0 ? tail : "(empty)";
   } catch {

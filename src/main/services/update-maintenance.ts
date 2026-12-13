@@ -23,6 +23,10 @@ const REGENERABLE_CACHE_DIRS = [
   "ShaderCache",
 ];
 
+const isLevelNotFound = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error as NodeJS.ErrnoException).code === "LEVEL_NOT_FOUND";
+
 const directorySize = async (dir: string): Promise<number> => {
   let total = 0;
 
@@ -93,11 +97,26 @@ const pruneOldLogs = async (): Promise<number> => {
 export const runPostUpdateMaintenance = async (): Promise<void> => {
   const currentVersion = app.getVersion();
 
-  const previousVersion = await db
-    .get<string, string | null>(levelKeys.lastVersionSeen, {
+  // "No record" means a true fresh install; a failed read (database not
+  // open, transient LevelDB lock) must NOT be classified as one — that
+  // would purge caches and compact the database of a live instance on a
+  // mere startup hiccup, as the diagnostics dossier showed.
+  let previousVersion: string | null;
+  try {
+    previousVersion = await db.get<string, string>(levelKeys.lastVersionSeen, {
       valueEncoding: "utf8",
-    })
-    .catch(() => null);
+    });
+  } catch (error) {
+    if (isLevelNotFound(error)) {
+      previousVersion = null;
+    } else {
+      logger.warn(
+        "Post-update maintenance skipped: could not read the previous version",
+        error
+      );
+      return;
+    }
+  }
 
   if (previousVersion === currentVersion) return;
 

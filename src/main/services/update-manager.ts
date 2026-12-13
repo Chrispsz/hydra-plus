@@ -77,7 +77,12 @@ export class UpdateManager {
       autoUpdater
         .checkForUpdates()
         .then((result) => {
-          logger.log(`Check for updates result: ${result}`);
+          // Stringify the fields that matter — `${result}` logs a useless
+          // "[object Object]" (visible across whole diagnostics dossiers).
+          logger.log("Check for updates result", {
+            isUpdateAvailable: result?.isUpdateAvailable,
+            version: result?.updateInfo?.version,
+          });
         })
         .catch((error) => {
           logger.warn("Check for updates failed", error);

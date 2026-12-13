@@ -179,7 +179,24 @@ const requestFreshAccessToken = async (): Promise<string> => {
       timeout: TOKEN_REFRESH_TIMEOUT_MS,
     }));
   } catch (error) {
-    logger.error("Google Drive token refresh failed", error);
+    // Never log the raw axios error: serializing it dumps config.data —
+    // the refresh token in plaintext — into error.txt, which ships inside
+    // the diagnostics dossier. Log only what explains the failure; the
+    // Google response body carries the actionable code (invalid_grant,
+    // invalid_client, …) that the axios dump never showed.
+    if (isAxiosError(error)) {
+      const response = error.response?.data as
+        | { error?: string; error_description?: string }
+        | undefined;
+      logger.error("Google Drive token refresh failed", {
+        status: error.response?.status,
+        axiosCode: error.code,
+        googleError: response?.error,
+        googleErrorDescription: response?.error_description,
+      });
+    } else {
+      logger.error("Google Drive token refresh failed", error);
+    }
     throw toTokenRefreshError(error);
   }
 

@@ -27,6 +27,7 @@ import {
 import resources from "@locales";
 import { TorrentService } from "./services/torrent-service";
 import { db, gamesSublevel, levelKeys } from "./level";
+import { ensureDatabaseOpen } from "./level/level";
 import { GameShop, UserPreferences } from "@types";
 import { launchGame } from "./helpers";
 import { refreshPortableShortcutLauncher } from "./helpers/shortcut-launch";
@@ -96,6 +97,18 @@ if (process.defaultApp) {
 }
 
 const initializeApp = async () => {
+  // Make the LevelDB provably open before maintenance, loadState or any
+  // early DB consumer runs. classic-level defers operations during its lazy
+  // open and surfaces open failures as bare "Database is not open" errors
+  // on every caller; the retries absorb LevelDB LOCK contention with a
+  // previous instance that is still exiting.
+  try {
+    await ensureDatabaseOpen();
+  } catch {
+    // Keep booting: the failure was already logged with full details and a
+    // launcher without persisted state is more useful than no launcher.
+  }
+
   refreshPortableShortcutLauncher();
   electronApp.setAppUserModelId("gg.hydraplus.launcher");
 
@@ -395,7 +408,17 @@ app.on("activate", () => {
 
 // Some Electron APIs can only be used after initialization finishes.
 // Top-level await blocks Electron startup when running through electron-vite.
-app.once("ready", initializeApp);
+app.once("ready", () => {
+  // A second instance must not run startup: its requestSingleInstanceLock()
+  // bid already lost and app.quit() is pending. Running initializeApp anyway
+  // raced the live instance for the LevelDB (every deferred operation then
+  // failed with "Database is not open"), misclassified the post-update
+  // maintenance as a fresh install and flashed an empty window before the
+  // quit completed.
+  if (!gotTheLock) return;
+
+  void initializeApp();
+});
 
 // In this file you can include the rest of your app's specific main process
 // code. You can also put them in separate files and import them here.
