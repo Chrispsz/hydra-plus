@@ -10,7 +10,7 @@ import { NativeAddon } from "@main/services/native-addon";
 import { processReferencesExecutable } from "@main/services/linux-process-match";
 import { isWindowsBatchFile } from "@main/helpers/windows-batch-command";
 import { buildKillCommand } from "@main/helpers/kill-command";
-import "@/main/helpers/node-util-compat";
+import "@main/helpers/node-util-compat";
 
 const getKillCommand = (pid: number) => buildKillCommand(pid);
 
