@@ -10,6 +10,7 @@ import {
   isGoogleDriveTokenPlaintextFallback,
 } from "./cloud-save/remote-store/google-drive/drive-token-store";
 import { redactSecrets } from "./log-redaction";
+import { buildCloudSaveGamesSection } from "./cloud-save/cloud-save-diagnostics";
 import type { UserPreferences } from "@types";
 
 /**
@@ -39,6 +40,50 @@ const readTail = async (fileName: string): Promise<string> => {
   } catch {
     return "(not created yet)";
   }
+};
+
+const CLOUD_SAVE_LOG_PATTERN =
+  /\[Cloud Save\]|cloud_save_|Google Drive|Drive blob|Drive folder|sudo|Elevated kill|Process needs elevation/;
+
+/**
+ * Multi-line log entries (object dumps) belong to the line that opened
+ * them, so the filter keeps a matched line together with its indented
+ * continuation lines.
+ */
+const readFilteredTail = async (maxLines: number): Promise<string> => {
+  const entries: string[] = [];
+
+  for (const fileName of ["logs.txt", "error.txt"]) {
+    const content = await fs
+      .readFile(path.join(logsPath, fileName), "utf8")
+      .catch(() => "");
+
+    const lines = content.split(/\r?\n/);
+    let current: string[] | null = null;
+
+    const flush = () => {
+      if (current && current.length) entries.push(current.join("\n"));
+      current = null;
+    };
+
+    for (const line of lines) {
+      if (/^\[\d{4}-\d{2}-\d{2} /.test(line)) {
+        flush();
+        if (CLOUD_SAVE_LOG_PATTERN.test(line)) current = [line];
+      } else if (current) {
+        current.push(line);
+      }
+    }
+    flush();
+  }
+
+  if (entries.length === 0) return "(no cloud save lines yet)";
+
+  return redactSecrets(
+    (entries.length > maxLines
+      ? `[... ${entries.length - maxLines} earlier entries omitted ...]\n`
+      : "") + entries.slice(-maxLines).join("\n")
+  );
 };
 
 const buildDiagnosticsDossier = async (): Promise<string> => {
@@ -103,6 +148,17 @@ const buildDiagnosticsDossier = async (): Promise<string> => {
       }`,
     ].join("\n")
   );
+
+  // Cloud save lines are the ones support needs for "my saves never
+  // uploaded"; the generic tail usually starts after them.
+  sections.push(
+    [
+      "cloud save log lines (last 400, all files):",
+      await readFilteredTail(400),
+    ].join("\n")
+  );
+
+  sections.push(await buildCloudSaveGamesSection());
 
   for (const logFile of ["logs.txt", "info.txt", "error.txt", "network.txt"]) {
     sections.push([`log ${logFile}:`, await readTail(logFile)].join("\n"));

@@ -172,6 +172,11 @@ fn resolve_restore_targets_inner(
         wine_prefix_path: input.wine_prefix_path,
         steam_path: input.steam_path,
         rules: Vec::<CloudSaveRule>::new(),
+        // A restore target is chosen from the raw path recorded at upload
+        // time, so the store restriction was already honoured upstream.
+        // Rules written for another store must resolve here, otherwise a
+        // snapshot taken through the store fallback could never be restored.
+        ignore_store_conditions: Some(true),
     })
     .map_err(Error::from_reason)?;
     let case_sensitive = context.platform == "linux" && !context.windows_compatibility;

@@ -303,6 +303,43 @@ export function CloudSaveV2Provider({
     shop,
   ]);
 
+  // The pre-launch restore failed and the launch was aborted in the main
+  // process. Open the cloud save panel and say why the game did not start,
+  // instead of leaving the user with a launcher window that simply closed.
+  useEffect(() => {
+    if (!isV2Eligible || searchParams.get("openCloudSaveFailure") !== "1") {
+      return;
+    }
+
+    const failureCode = searchParams.get("cloudSaveFailureCode") ?? "";
+    const nextSearchParams = new URLSearchParams(searchParams);
+    nextSearchParams.delete("openCloudSaveFailure");
+    nextSearchParams.delete("cloudSaveFailureCode");
+    setSearchParams(nextSearchParams, { replace: true });
+
+    showErrorToast(
+      failureCode
+        ? `${t("cloud_save_v2_launch_restore_failed")} (${failureCode})`
+        : t("cloud_save_v2_launch_restore_failed")
+    );
+
+    if (cloudSaveAccessAction === "connect-drive") {
+      void connect();
+      return;
+    }
+    setIsFileBrowserVisible(false);
+    setIsModalVisible(true);
+  }, [
+    cloudSaveAccessAction,
+    connect,
+    isV2Eligible,
+    searchParams,
+    setIsModalVisible,
+    setSearchParams,
+    showErrorToast,
+    t,
+  ]);
+
   useEffect(() => {
     if (
       !isV2Eligible ||

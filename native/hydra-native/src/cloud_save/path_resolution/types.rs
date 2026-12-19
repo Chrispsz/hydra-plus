@@ -3,6 +3,7 @@ use napi_derive::napi;
 use crate::cloud_save::manifest::types::{CloudSaveRule, CloudSaveRuleCondition};
 
 #[napi(object)]
+#[derive(Clone)]
 pub struct ResolveSaveRulesInput {
     pub shop: String,
     pub object_id: String,
@@ -14,6 +15,12 @@ pub struct ResolveSaveRulesInput {
     pub wine_prefix_path: Option<String>,
     pub steam_path: Option<String>,
     pub rules: Vec<CloudSaveRule>,
+    /// Hydra labels every catalogue entry as a "steam" game even when the
+    /// installed copy is a GOG/Epic/Uplay build. Rules restricted to
+    /// another store are only consulted as a fallback (snapshot) or to
+    /// honour a raw path that was already uploaded (restore), so the flag
+    /// travels with the resolution request instead of being global.
+    pub ignore_store_conditions: Option<bool>,
 }
 
 pub struct PathResolutionContext {
@@ -37,6 +44,7 @@ pub struct PathResolutionContext {
     pub derived_steam_root: Option<String>,
     pub configured_steam_root: Option<String>,
     pub store_user_id: Option<String>,
+    pub ignore_store_conditions: bool,
 }
 
 #[napi(object)]

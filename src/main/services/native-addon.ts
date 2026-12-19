@@ -22,6 +22,8 @@ import type {
   VerifyDownloadedRestoreFileResult,
   CheckCloudSaveCustomPathOverlapInput,
   CheckCloudSaveCustomPathOverlapResult,
+  ResolveSaveRulesInput,
+  ResolvedCloudSaveRule,
 } from "@types";
 
 import { logger } from "./logger";
@@ -71,6 +73,7 @@ type HydraNativeModule = {
   getSaveRulesForGame: (
     input: GetSaveRulesForGameInput
   ) => Promise<GameSaveRules>;
+  resolveSaveRules: (input: ResolveSaveRulesInput) => ResolvedCloudSaveRule[];
   buildSnapshotAggregateHash: (
     input: BuildSnapshotAggregateHashInput
   ) => string;
@@ -494,6 +497,10 @@ export class NativeAddon {
 
   public static getSaveRulesForGame(input: GetSaveRulesForGameInput) {
     return this.load().getSaveRulesForGame(input);
+  }
+
+  public static resolveSaveRules(input: ResolveSaveRulesInput) {
+    return this.load().resolveSaveRules(input);
   }
 
   public static checkCloudSaveCustomPathOverlap(

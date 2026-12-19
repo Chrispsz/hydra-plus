@@ -727,12 +727,19 @@ const redirectBlockedCloudSaveLaunch = (
   shop: GameShop,
   objectId: string,
   title: string,
-  searchParam: "openCloudSavePathApproval" | "openCloudSaveConflict"
+  searchParam:
+    | "openCloudSavePathApproval"
+    | "openCloudSaveConflict"
+    | "openCloudSaveFailure",
+  failureCode?: string
 ) => {
   const searchParams = new URLSearchParams({
     title,
     [searchParam]: "1",
   });
+  if (failureCode) {
+    searchParams.set("cloudSaveFailureCode", failureCode);
+  }
   clearCloudSaveLaunchGuard(objectId, shop);
   WindowManager.closeGameLauncherWindow();
   WindowManager.redirectToGameWindow(
@@ -1008,6 +1015,10 @@ const launchGameWithCloudSaveChecks = async (
       shop,
       objectId,
       reason: hasPreLaunchConflict ? "conflict" : "restore_failed",
+      errorCode:
+        preLaunchOutcome.status === "failed"
+          ? (preLaunchOutcome.errorCode ?? null)
+          : null,
     });
     if (hasPreLaunchConflict) {
       redirectBlockedCloudSaveLaunch(
@@ -1017,8 +1028,20 @@ const launchGameWithCloudSaveChecks = async (
         "openCloudSaveConflict"
       );
     } else {
-      clearCloudSaveLaunchGuard(objectId, shop);
-      WindowManager.closeGameLauncherWindow();
+      // The pre-launch restore failed. Closing the launcher silently made
+      // the click look like a no-op; send the user to the cloud save panel
+      // with the failure code so the reason is visible and actionable.
+      const failureCode =
+        preLaunchOutcome.status === "failed"
+          ? preLaunchOutcome.errorCode
+          : undefined;
+      redirectBlockedCloudSaveLaunch(
+        shop,
+        objectId,
+        launchGameRecord?.title ?? objectId,
+        "openCloudSaveFailure",
+        failureCode
+      );
     }
     return null;
   }

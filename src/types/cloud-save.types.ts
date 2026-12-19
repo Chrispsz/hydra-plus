@@ -141,6 +141,44 @@ export interface GetSaveRulesForGameInput extends CloudSaveGameId {
   sourceUrl?: string;
 }
 
+export interface ResolveSaveRulesInput extends CloudSaveGameId {
+  platform: CloudSavePathContext["platform"];
+  homeDir: string;
+  documentsDir?: string | null;
+  appDataDir?: string | null;
+  executablePath?: string | null;
+  winePrefixPath?: string | null;
+  steamPath?: string | null;
+  rules: CloudSaveRule[];
+  /**
+   * Consult paths written for other stores as well. Used by the snapshot
+   * fallback and by the diagnostics coverage report.
+   */
+  ignoreStoreConditions?: boolean;
+}
+
+export interface ResolvedCloudSavePath {
+  path: string;
+  caseSensitive: boolean;
+  dynamic: boolean;
+  scanRoot?: string | null;
+}
+
+export interface ResolvedCloudSaveRule {
+  ruleId: string;
+  kind: string;
+  rawPath: string;
+  source: string;
+  tags: string[];
+  when: CloudSaveRuleCondition[];
+  resolvedPaths: ResolvedCloudSavePath[];
+  /**
+   * `cloud_save_foreign_environment` marks a rule that belongs to another
+   * OS or store and was skipped before path resolution.
+   */
+  unresolvedTokens: string[];
+}
+
 export interface GameSaveRules {
   gameId: CloudSaveGameId;
   manifestKey?: string | null;
@@ -771,6 +809,13 @@ export interface LocalGameSnapshotSourceFile extends CloudSaveFileIdentity {
 export interface LocalGameSnapshotPipelineResult
   extends LocalGameSnapshotWithHash {
   sourceFiles: LocalGameSnapshotSourceFile[];
+  /**
+   * Manifest paths written for another store (GOG, Epic, ...) that only
+   * matched because no path for this store produced any file. Hydra
+   * labels every catalogue entry "steam" even when the installed copy is
+   * another store's build.
+   */
+  storeFallbackRules?: string[];
 }
 
 export interface LocalGameSnapshotContext

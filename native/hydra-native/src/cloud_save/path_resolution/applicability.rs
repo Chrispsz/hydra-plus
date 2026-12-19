@@ -44,11 +44,26 @@ pub fn rule_is_applicable(
                 .os
                 .as_deref()
                 .map_or(true, |os| normalized_os(os) == effective_os(context));
-            let store_matches = condition
+            let store_matches = context.ignore_store_conditions
+                || condition
+                    .store
+                    .as_deref()
+                    .map_or(true, |store| store.eq_ignore_ascii_case(&context.shop));
+            os_matches && store_matches
+        })
+}
+
+pub fn rule_is_store_excluded(
+    conditions: &[CloudSaveRuleCondition],
+    context: &PathResolutionContext,
+) -> bool {
+    !context.ignore_store_conditions
+        && !conditions.is_empty()
+        && conditions.iter().all(|condition| {
+            condition
                 .store
                 .as_deref()
-                .map_or(true, |store| store.eq_ignore_ascii_case(&context.shop));
-            os_matches && store_matches
+                .is_some_and(|store| !store.eq_ignore_ascii_case(&context.shop))
         })
 }
 
@@ -91,6 +106,7 @@ mod tests {
             derived_steam_root: None,
             configured_steam_root: None,
             store_user_id: None,
+            ignore_store_conditions: false,
         }
     }
 
@@ -121,6 +137,36 @@ mod tests {
         assert!(path_is_foreign_environment("<winAppData>/Game", &linux));
         assert!(!path_is_foreign_environment("<home>/Game", &linux));
         assert!(!path_is_foreign_environment("<winAppData>/Game", &proton));
+    }
+
+    #[test]
+    fn store_conditions_relax_only_when_requested() {
+        let mut proton = context("linux", true);
+        let gog_only = [condition(Some("windows"), Some("gog"))];
+
+        assert!(!rule_is_applicable(&gog_only, &proton));
+        assert!(rule_is_store_excluded(&gog_only, &proton));
+
+        proton.ignore_store_conditions = true;
+        assert!(rule_is_applicable(&gog_only, &proton));
+        assert!(!rule_is_store_excluded(&gog_only, &proton));
+
+        // Operating system conditions stay strict.
+        let mac_only = [condition(Some("mac"), Some("gog"))];
+        proton.ignore_store_conditions = true;
+        assert!(!rule_is_applicable(&mac_only, &proton));
+
+        // Rules for this store or without conditions are never "excluded".
+        let steam_only = [condition(None, Some("steam"))];
+        proton.ignore_store_conditions = false;
+        assert!(!rule_is_store_excluded(&steam_only, &proton));
+        assert!(!rule_is_store_excluded(&[], &proton));
+        // Alternatives: one of them matches this store.
+        let gog_or_steam = [
+            condition(None, Some("gog")),
+            condition(None, Some("steam")),
+        ];
+        assert!(!rule_is_store_excluded(&gog_or_steam, &proton));
     }
 
     #[test]

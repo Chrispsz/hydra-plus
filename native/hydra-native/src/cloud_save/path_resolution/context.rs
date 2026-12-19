@@ -183,5 +183,6 @@ pub fn build_context(input: &ResolveSaveRulesInput) -> Result<PathResolutionCont
         derived_steam_root,
         configured_steam_root,
         store_user_id: None,
+        ignore_store_conditions: input.ignore_store_conditions.unwrap_or(false),
     })
 }

@@ -398,6 +398,7 @@ mod tests {
             wine_prefix_path: Some("/home/spectre/.wine".to_string()),
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
 
         let context = build_context(&input).unwrap();
@@ -429,6 +430,7 @@ mod tests {
             wine_prefix_path: Some("/prefix".to_string()),
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let context = build_context(&input).unwrap();
 
@@ -457,6 +459,7 @@ mod tests {
             wine_prefix_path: None,
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let context = build_context(&input).unwrap();
 
@@ -481,6 +484,7 @@ mod tests {
             wine_prefix_path: None,
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let context = build_context(&input).unwrap();
 
@@ -533,6 +537,7 @@ mod tests {
             wine_prefix_path: None,
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let native_context = build_context(&native_input).unwrap();
         let native = resolve_path("<custom><windows><winAppData>/Game/Saves", &native_context);
@@ -554,6 +559,7 @@ mod tests {
             wine_prefix_path: Some(prefix.display().to_string()),
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let wine_context = build_context(&wine_input).unwrap();
         let wine = resolve_path("<custom><windows><winAppData>/Game/Saves", &wine_context);
@@ -579,6 +585,7 @@ mod tests {
             wine_prefix_path: None,
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let context = build_context(&input).unwrap();
         let linux_custom = resolve_path(
@@ -621,6 +628,7 @@ mod tests {
             wine_prefix_path: Some("/hydra/prefix".into()),
             steam_path: Some("/home/victor/.steam/steam".into()),
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let context = build_context(&input).unwrap();
 
@@ -664,6 +672,7 @@ mod tests {
             wine_prefix_path: Some("/hydra/prefix".into()),
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let context = build_context(&input).unwrap();
 
@@ -700,6 +709,7 @@ mod tests {
             wine_prefix_path: None,
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let context = build_context(&input).unwrap();
 
@@ -724,6 +734,7 @@ mod tests {
             wine_prefix_path: Some("/hydra/prefix".into()),
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         };
         let context = build_context(&input).unwrap();
 

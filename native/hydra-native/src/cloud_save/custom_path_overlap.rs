@@ -265,6 +265,7 @@ pub fn check_cloud_save_custom_path_overlap(
         wine_prefix_path: input.wine_prefix_path,
         steam_path: input.steam_path,
         rules: input.rules,
+        ignore_store_conditions: None,
     })?;
 
     for rule in &rules {

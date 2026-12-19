@@ -16,7 +16,9 @@ use super::local_snapshot::{
 };
 use super::manifest::types::CloudSaveGameId;
 use super::manifest::{get_save_rules_for_game, GetSaveRulesForGameInput};
-use super::path_resolution::{resolve_save_rules, ResolveSaveRulesInput};
+use super::path_resolution::{
+    build_context, resolve_save_rules, rule_is_store_excluded, ResolveSaveRulesInput,
+};
 use super::save_scanner::{scan_resolved_save_rules, ScannedCloudSaveRule};
 
 pub use types::BuildLocalGameSnapshotPipelineInput;
@@ -225,19 +227,21 @@ pub async fn build_local_game_snapshot_pipeline(
     let rule_source_revision = save_rules.rule_source_revision;
     let mut rules = save_rules.rules;
     rules.extend(input.extra_rules.unwrap_or_default());
-    let resolved_rules = resolve_save_rules(ResolveSaveRulesInput {
+    let resolution_input = ResolveSaveRulesInput {
         shop: shop.clone(),
         object_id: object_id.clone(),
-        platform: input.platform,
-        home_dir: input.home_dir,
-        documents_dir: input.documents_dir,
-        app_data_dir: input.app_data_dir,
-        executable_path: input.executable_path,
-        wine_prefix_path: input.wine_prefix_path,
-        steam_path: input.steam_path,
+        platform: input.platform.clone(),
+        home_dir: input.home_dir.clone(),
+        documents_dir: input.documents_dir.clone(),
+        app_data_dir: input.app_data_dir.clone(),
+        executable_path: input.executable_path.clone(),
+        wine_prefix_path: input.wine_prefix_path.clone(),
+        steam_path: input.steam_path.clone(),
         rules,
-    })?;
-    let scanned_rules = scan_resolved_save_rules(resolved_rules).await?;
+        ignore_store_conditions: None,
+    };
+    let scanned = scan_rules_with_store_fallback(resolution_input).await?;
+    let store_fallback_rules = scanned.store_fallback_rules;
     let environment_id = input.environment_id;
     let namespace_for_collect = save_namespace_key.clone();
     let shop_for_collect = shop.clone();
@@ -248,14 +252,14 @@ pub async fn build_local_game_snapshot_pipeline(
             &object_for_collect,
             &namespace_for_collect,
             &environment_id,
-            scanned_rules,
+            scanned.scanned_rules,
         )
     })
     .await
     .map_err(|error| Error::from_reason(error.to_string()))?
     .map_err(Error::from_reason)?;
 
-    build_local_game_snapshot(BuildLocalGameSnapshotInput {
+    let mut snapshot = build_local_game_snapshot(BuildLocalGameSnapshotInput {
         game_id: CloudSaveGameId { shop, object_id },
         manifest_key,
         rule_source_revision,
@@ -265,17 +269,104 @@ pub async fn build_local_game_snapshot_pipeline(
         files: discovered_files,
         hash_cache: input.hash_cache,
     })
-    .await
+    .await?;
+    snapshot.store_fallback_rules = store_fallback_rules;
+    Ok(snapshot)
+}
+
+pub(crate) struct StoreFallbackScan {
+    pub scanned_rules: Vec<ScannedCloudSaveRule>,
+    pub store_fallback_rules: Vec<String>,
+}
+
+/// Hydra labels every catalogue entry as a "steam" game even when the
+/// installed copy is a GOG, Epic or Ubisoft build, whose save rules in the
+/// manifest are restricted to that store. Rules for this store are scanned
+/// first; only when they produce no file at all are the other stores'
+/// rules consulted. A copy whose saves live in a store-specific path is
+/// then backed up, while a regular copy never sees a foreign path.
+pub(crate) async fn scan_rules_with_store_fallback(
+    input: ResolveSaveRulesInput,
+) -> napi::Result<StoreFallbackScan> {
+    let scanned_rules = {
+        let primary_input = ResolveSaveRulesInput {
+            ignore_store_conditions: None,
+            ..input.clone()
+        };
+        let resolved_rules = resolve_save_rules(primary_input)?;
+        scan_resolved_save_rules(resolved_rules).await?
+    };
+    if scanned_rules_have_files(&scanned_rules) {
+        return Ok(StoreFallbackScan {
+            scanned_rules,
+            store_fallback_rules: Vec::new(),
+        });
+    }
+
+    let context = build_context(&ResolveSaveRulesInput {
+        ignore_store_conditions: None,
+        ..input.clone()
+    })
+    .map_err(Error::from_reason)?;
+    let store_excluded = input
+        .rules
+        .iter()
+        .filter(|rule| rule_is_store_excluded(&rule.when, &context))
+        .map(|rule| rule.rule_id.clone())
+        .collect::<HashSet<_>>();
+    if store_excluded.is_empty() {
+        return Ok(StoreFallbackScan {
+            scanned_rules,
+            store_fallback_rules: Vec::new(),
+        });
+    }
+
+    let fallback_rules = resolve_save_rules(ResolveSaveRulesInput {
+        ignore_store_conditions: Some(true),
+        ..input
+    })?;
+    let fallback_scanned = scan_resolved_save_rules(fallback_rules).await?;
+    if !scanned_rules_have_files(&fallback_scanned) {
+        return Ok(StoreFallbackScan {
+            scanned_rules,
+            store_fallback_rules: Vec::new(),
+        });
+    }
+
+    let store_fallback_rules = fallback_scanned
+        .iter()
+        .filter(|rule| {
+            store_excluded.contains(&rule.rule_id)
+                && rule
+                    .scanned_paths
+                    .iter()
+                    .any(|path| !path.files.is_empty())
+        })
+        .map(|rule| rule.raw_path.clone())
+        .collect();
+
+    Ok(StoreFallbackScan {
+        scanned_rules: fallback_scanned,
+        store_fallback_rules,
+    })
+}
+
+fn scanned_rules_have_files(scanned_rules: &[ScannedCloudSaveRule]) -> bool {
+    scanned_rules
+        .iter()
+        .any(|rule| rule.scanned_paths.iter().any(|path| !path.files.is_empty()))
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::path::PathBuf;
 
     use tempfile::tempdir;
 
     use super::*;
-    use crate::cloud_save::path_resolution::ResolvedCloudSavePath;
+    use crate::cloud_save::manifest::types::{CloudSaveRule, CloudSaveRuleCondition};
+    use crate::cloud_save::path_resolution::{ResolvedCloudSavePath, ResolveSaveRulesInput};
     use crate::cloud_save::save_scanner::{ScannedCloudSaveFile, ScannedCloudSavePath};
 
     fn scanned_rule(
@@ -314,6 +405,107 @@ mod tests {
             }],
             coverage: vec![],
         }
+    }
+
+    fn store_rule(rule_id: &str, raw_path: &str, store: Option<&str>) -> CloudSaveRule {
+        CloudSaveRule {
+            rule_id: rule_id.into(),
+            kind: "dir".into(),
+            raw_path: raw_path.into(),
+            source: "ludusavi".into(),
+            tags: vec!["save".into()],
+            when: store
+                .map(|store| CloudSaveRuleCondition {
+                    os: Some("windows".into()),
+                    store: Some(store.into()),
+                })
+                .into_iter()
+                .collect(),
+            preferred_path: None,
+        }
+    }
+
+    fn store_fallback_input(prefix: &Path, rules: Vec<CloudSaveRule>) -> ResolveSaveRulesInput {
+        ResolveSaveRulesInput {
+            shop: "steam".into(),
+            object_id: "203160".into(),
+            platform: "linux".into(),
+            home_dir: "/home/hydra".into(),
+            documents_dir: Some("/home/hydra/Documents".into()),
+            app_data_dir: Some("/home/hydra/.config".into()),
+            executable_path: Some("/games/Tomb Raider/TombRaider.exe".into()),
+            wine_prefix_path: Some(prefix.display().to_string()),
+            steam_path: None,
+            rules,
+            ignore_store_conditions: None,
+        }
+    }
+
+    fn wine_profile(prefix: &Path, file: &str) -> PathBuf {
+        let save = prefix.join("drive_c/users/steamuser").join(file);
+        fs::create_dir_all(save.parent().unwrap()).unwrap();
+        fs::write(&save, b"save").unwrap();
+        save
+    }
+
+    #[tokio::test]
+    async fn other_stores_are_only_a_fallback_when_this_store_has_no_save() {
+        let temp = tempdir().unwrap();
+        let steam_save = wine_profile(temp.path(), "Documents/OnlineFix/203160/profile.dat");
+        let gog_rule = store_rule(
+            "gog",
+            "<winDocuments>/My Games/Tomb Raider",
+            Some("gog"),
+        );
+        let steam_rule = store_rule(
+            "onlinefix",
+            "<winDocuments>/OnlineFix/203160",
+            Some("steam"),
+        );
+        let input = store_fallback_input(temp.path(), vec![steam_rule, gog_rule.clone()]);
+
+        // Only the GOG path exists: the steam rule finds nothing, the GOG rule is used.
+        fs::remove_file(&steam_save).unwrap();
+        let gog_save = wine_profile(temp.path(), "Documents/My Games/Tomb Raider/profile.dat");
+        let scanned = scan_rules_with_store_fallback(input.clone()).await.unwrap();
+        assert_eq!(scanned.store_fallback_rules, vec!["<winDocuments>/My Games/Tomb Raider"]);
+        let files = scanned
+            .scanned_rules
+            .iter()
+            .flat_map(|rule| rule.scanned_paths.iter().flat_map(|path| path.files.iter()))
+            .collect::<Vec<_>>();
+        assert_eq!(files.len(), 1);
+        assert!(files[0].absolute_path.ends_with("My Games/Tomb Raider/profile.dat"));
+
+        // Both exist: this store's rule wins and the fallback stays off.
+        fs::write(&steam_save, b"save").unwrap();
+        let scanned = scan_rules_with_store_fallback(input).await.unwrap();
+        assert!(scanned.store_fallback_rules.is_empty());
+        let raw_paths = scanned
+            .scanned_rules
+            .iter()
+            .filter(|rule| rule.scanned_paths.iter().any(|path| !path.files.is_empty()))
+            .map(|rule| rule.raw_path.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(raw_paths, vec!["<winDocuments>/OnlineFix/203160"]);
+        assert!(gog_save.exists());
+    }
+
+    #[tokio::test]
+    async fn a_game_without_any_save_reports_no_fallback() {
+        let temp = tempdir().unwrap();
+        let input = store_fallback_input(
+            temp.path(),
+            vec![store_rule("gog", "<winDocuments>/My Games/Tomb Raider", Some("gog"))],
+        );
+
+        let scanned = scan_rules_with_store_fallback(input).await.unwrap();
+
+        assert!(scanned.store_fallback_rules.is_empty());
+        assert!(scanned
+            .scanned_rules
+            .iter()
+            .all(|rule| rule.scanned_paths.iter().all(|path| path.files.is_empty())));
     }
 
     #[test]

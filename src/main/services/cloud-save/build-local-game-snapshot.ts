@@ -1,3 +1,4 @@
+import { logger } from "@main/services/logger";
 import { SystemPath } from "@main/services/system-path";
 import { cloudSaveLocalHashCacheSublevel, levelKeys } from "@main/level";
 import type {
@@ -61,6 +62,17 @@ export const buildLocalGameSnapshotContext = async (
       files,
     }),
   };
+
+  if (snapshot.storeFallbackRules?.length) {
+    logger.info("[Cloud Save] Save paths from another store were used", {
+      shop,
+      objectId,
+      gameTitle: game?.title ?? null,
+      manifestKey: nativeResult.manifestKey ?? null,
+      fileCount: files.length,
+      rawPaths: snapshot.storeFallbackRules,
+    });
+  }
 
   if (updatedHashCache.length === 0) {
     await cloudSaveLocalHashCacheSublevel.del(cacheKey);

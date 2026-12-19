@@ -92,6 +92,7 @@ mod tests {
             wine_prefix_path: Some("/prefix".into()),
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         })
         .unwrap();
         let result = resolve_rules(
@@ -128,6 +129,7 @@ mod tests {
             wine_prefix_path: None,
             steam_path: None,
             rules: Vec::new(),
+            ignore_store_conditions: None,
         })
         .unwrap();
         let result = resolve_rules(

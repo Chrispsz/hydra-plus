@@ -70,6 +70,9 @@ pub struct LocalGameSnapshotWithHash {
     pub aggregate_hash: String,
     pub source_files: Vec<LocalGameSnapshotSourceFile>,
     pub hash_cache: Vec<LocalFileHashCacheEntry>,
+    /// Raw paths of manifest rules written for another store that only
+    /// matched because no rule for this store produced any file.
+    pub store_fallback_rules: Vec<String>,
 }
 
 #[derive(Clone, Debug)]

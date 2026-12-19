@@ -422,6 +422,7 @@
     "cloud_save_v2_view_files": "View files",
     "cloud_save_v2_view_conflicts": "View conflicts",
     "cloud_save_v2_resolve_before_launch": "Resolve the conflict before launching the game.",
+    "cloud_save_v2_launch_restore_failed": "The cloud save could not be restored before launching, so the game was not started. Review the cloud save panel below and try again.",
     "cloud_save_v2_close_game_before_manual_sync": "Close the game to sync manually or resolve conflicts.",
     "cloud_save_v2_files_modal_title": "Recognized local files",
     "cloud_save_v2_files_modal_description": "Review the real paths of the save files recognized on this device.",

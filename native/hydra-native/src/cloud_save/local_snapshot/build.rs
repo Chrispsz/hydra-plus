@@ -205,6 +205,7 @@ pub fn build_snapshot(
         aggregate_hash,
         source_files,
         hash_cache,
+        store_fallback_rules: Vec::new(),
     })
 }
 

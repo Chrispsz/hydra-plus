@@ -245,6 +245,7 @@ mod tests {
             executable_path: Some("/games/TLOU/tlou-i.exe".into()),
             wine_prefix_path: Some(prefix.display().to_string()),
             steam_path: None,
+            ignore_store_conditions: None,
             rules: vec![CloudSaveRule {
                 rule_id: "test-rule".into(),
                 kind: "dir".into(),
@@ -703,6 +704,7 @@ mod tests {
             executable_path: None,
             wine_prefix_path: None,
             steam_path: None,
+            ignore_store_conditions: None,
             rules: vec![CloudSaveRule {
                 rule_id: "file-rule".into(),
                 kind: "file".into(),
@@ -862,6 +864,7 @@ mod tests {
             executable_path: Some(executable.display().to_string()),
             wine_prefix_path: Some(hydra_prefix.display().to_string()),
             steam_path: None,
+            ignore_store_conditions: None,
             rules: vec![CloudSaveRule {
                 rule_id: "test-rule".into(),
                 kind: "dir".into(),
@@ -913,6 +916,7 @@ mod tests {
             executable_path: Some("/games/Carrion/Carrion.exe".into()),
             wine_prefix_path: Some(active_prefix.display().to_string()),
             steam_path: None,
+            ignore_store_conditions: None,
             rules: vec![CloudSaveRule {
                 rule_id: "test-rule".into(),
                 kind: "dir".into(),
