@@ -10,8 +10,115 @@ import { NativeAddon } from "@main/services/native-addon";
 import { processReferencesExecutable } from "@main/services/linux-process-match";
 import { isWindowsBatchFile } from "@main/helpers/windows-batch-command";
 import { buildKillCommand } from "@main/helpers/kill-command";
+import "@/main/helpers/node-util-compat";
 
 const getKillCommand = (pid: number) => buildKillCommand(pid);
+
+export type ElevatedKillResult =
+  | "elevated"
+  | "cancelled"
+  | "unavailable"
+  | "failed";
+
+/**
+ * `sudo-prompt` is the only escalation path we ship. It is loaded with
+ * the Node 24 `util` compatibility shim, but any failure it raises
+ * (no polkit agent, user dismissed the prompt, binary missing) must be
+ * reported as a result instead of rejecting the whole IPC call.
+ */
+export const runElevatedKill = async (
+  pid: number
+): Promise<ElevatedKillResult> => {
+  const command = getKillCommand(pid);
+
+  return new Promise<ElevatedKillResult>((resolve) => {
+    let settled = false;
+    const settle = (result: ElevatedKillResult) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    try {
+      sudo.exec(
+        command,
+        { name: app.getName() },
+        (
+          error?: Error | null,
+          _stdout?: string | Buffer,
+          stderr?: string | Buffer
+        ) => {
+          if (!error) return settle("elevated");
+
+          const stderrText = stderr ? String(stderr) : "";
+          const message = `${error?.message ?? error}${stderrText ? `: ${stderrText}` : ""}`;
+          const cancelled =
+            /cancel|dismiss|not authorized|no session|126/i.test(message);
+          const unavailable =
+            /pkexec|kdesudo|Unable to find|isObject|isFunction/i.test(message);
+
+          logger.warn("Elevated kill did not terminate the process", {
+            pid,
+            reason: cancelled
+              ? "cancelled"
+              : unavailable
+                ? "unavailable"
+                : "failed",
+            errorName: error?.name ?? "UnknownError",
+          });
+
+          return settle(
+            cancelled ? "cancelled" : unavailable ? "unavailable" : "failed"
+          );
+        }
+      );
+    } catch (error) {
+      logger.error("Elevated kill could not be started", {
+        pid,
+        errorName: error instanceof Error ? error.name : "UnknownError",
+      });
+      settle("unavailable");
+    }
+  });
+};
+
+export type TerminatePidResult =
+  | "terminated"
+  | "already-gone"
+  | ElevatedKillResult;
+
+/**
+ * Terminates one pid. `process.kill` only throws for processes we are not
+ * allowed to signal (EPERM) or that already exited (ESRCH). Only the first
+ * case deserves an escalation prompt: a gone process is the outcome we
+ * wanted, and prompting for it used to surface a TypeError from
+ * sudo-prompt instead of a clean result.
+ */
+export const terminatePid = async (
+  pid: number
+): Promise<TerminatePidResult> => {
+  try {
+    process.kill(pid);
+    return "terminated";
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code;
+
+    if (code === "ESRCH") {
+      return "already-gone";
+    }
+
+    if (code !== "EPERM") {
+      logger.warn("Failed to signal process", {
+        pid,
+        errorCode: code ?? "Unknown",
+      });
+      return "failed";
+    }
+
+    logger.info("Process needs elevation to be terminated", { pid });
+    return runElevatedKill(pid);
+  }
+};
 
 const closeGame = async (
   _event: Electron.IpcMainInvokeEvent,
@@ -110,29 +217,13 @@ const closeGame = async (
         ["/PID", String(processToClose.pid), "/T", "/F"],
         (error) => {
           if (!error) return;
-          sudo.exec(
-            getKillCommand(processToClose.pid),
-            { name: app.getName() },
-            (sudoError, _stdout, _stderr) => {
-              logger.error(sudoError);
-            }
-          );
+          runElevatedKill(processToClose.pid);
         }
       );
       continue;
     }
 
-    try {
-      process.kill(processToClose.pid);
-    } catch {
-      sudo.exec(
-        getKillCommand(processToClose.pid),
-        { name: app.getName() },
-        (error, _stdout, _stderr) => {
-          logger.error(error);
-        }
-      );
-    }
+    await terminatePid(processToClose.pid);
   }
 };
 
