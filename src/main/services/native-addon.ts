@@ -422,6 +422,21 @@ export class NativeAddon {
   }
 
   /**
+   * Ends the process-map worker during shutdown. The worker's open
+   * MessagePort (and the native addon's threads inside it) kept the main
+   * event loop from draining after will-quit — pre-4.13.8 instances
+   * therefore lingered as orphan processes holding their AppImage mounts
+   * after an update.
+   */
+  public static dispose() {
+    try {
+      this.recycleWorker();
+    } catch (error) {
+      logger.error("Failed to dispose the native addon worker", error);
+    }
+  }
+
+  /**
    * Discards the current worker: pending requests were posted to it and
    * will never be answered, so they are drained with the empty payload
    * before the next request spawns a replacement worker.

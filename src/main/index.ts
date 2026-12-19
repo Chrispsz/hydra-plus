@@ -31,7 +31,9 @@ import { ensureDatabaseOpen } from "./level/level";
 import { GameShop, UserPreferences } from "@types";
 import { launchGame } from "./helpers";
 import { refreshPortableShortcutLauncher } from "./helpers/shortcut-launch";
+import { cleanupStaleAppImageMounts } from "./helpers/cleanup-stale-appimage-mounts";
 import { loadState } from "./main";
+import { NativeAddon } from "./services/native-addon";
 
 crashReporter.start({
   uploadToServer: false,
@@ -114,6 +116,12 @@ const initializeApp = async () => {
 
   // Smart OTA: remove staged update leftovers from previous sessions.
   void cleanupPortableUpdateCache();
+
+  // Previous instances that never fully exited keep their AppImage mounts
+  // alive in /tmp; release the ones no live process refers to anymore.
+  void cleanupStaleAppImageMounts().catch((error) => {
+    logger.error("Failed to clean stale AppImage mounts", error);
+  });
 
   // After every new version: purge regenerable caches + compact the database
   // (clean-install freshness, user data untouched). No-op on normal boots.
@@ -368,6 +376,17 @@ app.on("before-quit", async (e) => {
     e.preventDefault();
     if (isAppClosing) return;
     isAppClosing = true;
+
+    // The graceful path awaits external services. If any of them hangs,
+    // pre-4.13.8 instances stayed alive forever after quitting: the
+    // process held its /tmp/.mount_hydra_* mount next to the freshly
+    // updated AppImage, burning RAM and CPU as a ghost second instance.
+    // The watchdog makes the exit deterministic.
+    const shutdownWatchdog = setTimeout(() => {
+      logger.error("Graceful shutdown timed out; forcing exit");
+      app.exit(0);
+    }, 10_000);
+
     DownloadOrchestrator.cancelPendingPreparations();
     PowerSaveBlockerManager.reset();
     try {
@@ -383,12 +402,14 @@ app.on("before-quit", async (e) => {
       Lock.releaseLock(),
       TorrentService.shutdown(),
       clearGamesPlaytime(),
+      NativeAddon.dispose(),
     ]);
     for (const result of results) {
       if (result.status === "rejected") {
         logger.error("Application shutdown cleanup failed", result.reason);
       }
     }
+    clearTimeout(shutdownWatchdog);
     canAppBeClosed = true;
     app.quit();
   }
@@ -396,6 +417,16 @@ app.on("before-quit", async (e) => {
 
 app.on("will-quit", () => {
   logger.info("Application will quit");
+
+  // Second watchdog: will-quit was reached, so nothing else is supposed to
+  // run — but the native addon's worker threads used to keep the event loop
+  // from draining after this point (the 4.13.6 orphan). If the process is
+  // still alive a second later, the exit is forced. In the normal path the
+  // timer dies with the process and never fires.
+  setTimeout(() => {
+    logger.error("Process still alive after will-quit; forcing exit");
+    app.exit(0);
+  }, 1_500);
 });
 
 app.on("activate", () => {

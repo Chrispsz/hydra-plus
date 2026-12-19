@@ -59,6 +59,9 @@ export const ASSETS_PATH = path.join(SystemPath.getPath("userData"), "Assets");
 
 export const INTERVALS = {
   processWatcher: 2_000,
+  // Cadence when no game is running: the scan only needs to notice an
+  // externally started game, not track it tick by tick.
+  processWatcherIdle: 12_000,
   downloadWatcher: 2_000,
   seedStatusWatcher: 2_000,
   updateChecker: 60_000 * 50, // 50 minutes

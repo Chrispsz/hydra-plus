@@ -28,7 +28,9 @@ use image::imageops::{crop_imm, resize, FilterType};
 use image::{AnimationDecoder, Frame, ImageFormat, ImageReader, ImageResult, RgbaImage};
 use napi::bindgen_prelude::Error;
 use napi_derive::napi;
-use sysinfo::{ProcessesToUpdate, System};
+use std::sync::{Mutex, OnceLock};
+
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use uuid::Uuid;
 
 #[napi(object)]
@@ -175,11 +177,35 @@ fn process_image_sync(
     })
 }
 
+/// Enumerating every process (cmdline, cwd, environ of all PIDs) is the most
+/// expensive background operation the launcher performs, and the old
+/// implementation paid the full price twice: `System::new_all()` refreshed
+/// CPUs, memory, disks, networks AND processes, then
+/// `refresh_processes(..., true)` enumerated every process a second time —
+/// on every call, twice per process-watcher tick. Reusing one system
+/// instance and refreshing only the process list keeps the same payload
+/// with a fraction of the work, and the idle watcher cadence in the main
+/// loop drops when no game is running.
+static PROCESS_SYSTEM: OnceLock<Mutex<System>> = OnceLock::new();
+
+fn with_refreshed_processes<T>(collect: impl FnOnce(&System) -> T) -> T {
+    let locked = PROCESS_SYSTEM.get_or_init(|| Mutex::new(System::new()));
+    let mut system = locked
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::everything(),
+    );
+
+    collect(&system)
+}
+
 #[napi]
 pub fn list_processes() -> Vec<NativeProcessPayload> {
-    let mut system = System::new_all();
-    system.refresh_processes(ProcessesToUpdate::All, true);
-
+    with_refreshed_processes(|system| {
     let mut processes: Vec<NativeProcessPayload> = system
         .processes()
         .values()
@@ -238,6 +264,7 @@ pub fn list_processes() -> Vec<NativeProcessPayload> {
     });
 
     processes
+    })
 }
 
 fn detect_image_format(path: &Path) -> napi::Result<Option<ImageFormat>> {

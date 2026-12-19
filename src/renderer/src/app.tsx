@@ -63,6 +63,44 @@ export function App() {
 
   const { fetchUserDetails, clearUserDetails } = useUserDetails();
 
+  // Idle cost: hero trailers and animated catalogue art keep decoding (and
+  // repainting transparent Wayland surfaces) while the window has no focus.
+  // Chromium throttles hidden windows, but a visible-but-unfocused one keeps
+  // the full frame budget. Videos that were playing are paused on blur and
+  // resumed on focus — the same contract upstream applies to its animated
+  // art with "pause page animations while the window is unfocused".
+  useEffect(() => {
+    const RESUME_FLAG = "data-hydra-resume-on-focus";
+
+    const pauseVideos = () => {
+      document.querySelectorAll<HTMLVideoElement>("video").forEach((video) => {
+        if (video.paused) return;
+        video.setAttribute(RESUME_FLAG, "true");
+        video.pause();
+      });
+    };
+
+    const resumeVideos = () => {
+      document
+        .querySelectorAll<HTMLVideoElement>(`video[${RESUME_FLAG}]`)
+        .forEach((video) => {
+          video.removeAttribute(RESUME_FLAG);
+          video.play().catch(() => undefined);
+        });
+    };
+
+    const onWindowBlur = () => pauseVideos();
+    const onWindowFocus = () => resumeVideos();
+
+    window.addEventListener("blur", onWindowBlur);
+    window.addEventListener("focus", onWindowFocus);
+
+    return () => {
+      window.removeEventListener("blur", onWindowBlur);
+      window.removeEventListener("focus", onWindowFocus);
+    };
+  }, []);
+
   useEffect(() => {
     Promise.all([
       levelDBService.get("userPreferences", null, "json"),
