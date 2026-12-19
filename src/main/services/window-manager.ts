@@ -573,6 +573,27 @@ export class WindowManager {
             }
           },
         },
+        ...(process.platform === "linux"
+          ? [
+              {
+                label: t("console_mode", {
+                  ns: "system_tray",
+                  lng: language,
+                }),
+                type: "normal" as const,
+                click: () => {
+                  void import("./console-mode")
+                    .then(({ openConsoleMode }) => openConsoleMode())
+                    .then((result) => {
+                      if (result.launched) {
+                        app.quit();
+                      }
+                    })
+                    .catch(() => undefined);
+                },
+              },
+            ]
+          : []),
         {
           type: "separator",
         },

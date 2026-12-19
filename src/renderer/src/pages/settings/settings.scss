@@ -134,4 +134,11 @@
     border: none;
     border-top: 1px solid globals.$border-color;
   }
+
+  &__hint {
+    margin: 0;
+    color: globals.$muted-color;
+    font-size: 12px;
+    line-height: 1.5;
+  }
 }

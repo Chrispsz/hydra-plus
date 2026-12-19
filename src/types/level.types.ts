@@ -206,6 +206,11 @@ export interface UserPreferences {
   hideSteamLibraryBadges?: boolean;
   autoplayAnimatedArtwork?: boolean;
   persistFiltersAndSorting?: boolean;
+  /**
+   * Quit Hydra after opening Modo Console (elite-bigpicture / Steam Big
+   * Picture), freeing the launcher's memory for the session. Default: true.
+   */
+  quitOnConsoleModeLaunch?: boolean;
 }
 
 export interface NetworkInterface {

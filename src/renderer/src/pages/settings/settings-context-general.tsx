@@ -65,6 +65,7 @@ const buildForm = (
   hideToTrayOnGameStart: preferences?.hideToTrayOnGameStart ?? false,
   launchToLibraryPage: preferences?.launchToLibraryPage ?? false,
   enableAutoInstall: preferences?.enableAutoInstall ?? true,
+  quitOnConsoleModeLaunch: preferences?.quitOnConsoleModeLaunch ?? true,
 });
 
 export function SettingsContextGeneral() {
@@ -72,6 +73,7 @@ export function SettingsContextGeneral() {
   const { updateUserPreferences } = useContext(settingsContext);
   const { showSuccessToast, showErrorToast } = useToast();
   const [isExportingDiagnostics, setIsExportingDiagnostics] = useState(false);
+  const [isOpeningConsoleMode, setIsOpeningConsoleMode] = useState(false);
 
   const userPreferences = useAppSelector(
     (state) => state.userPreferences.value
@@ -121,6 +123,39 @@ export function SettingsContextGeneral() {
       );
     } finally {
       setIsExportingDiagnostics(false);
+    }
+  };
+
+  const handleOpenConsoleMode = async () => {
+    setIsOpeningConsoleMode(true);
+    try {
+      const result = await window.electron.openConsoleMode();
+
+      if (!result.launched) {
+        showErrorToast(
+          t("console_mode_unavailable"),
+          t("console_mode_unavailable_hint")
+        );
+      }
+      // A successful launch quits the app when quitOnConsoleModeLaunch is
+      // enabled; otherwise the toast confirms the session switch.
+      else if (form.quitOnConsoleModeLaunch) {
+        showSuccessToast(t("console_mode_opened"));
+      } else {
+        showSuccessToast(
+          t("console_mode_opened"),
+          result.target === "steam-big-picture"
+            ? t("console_mode_via_steam")
+            : t("console_mode_via_elite")
+        );
+      }
+    } catch (error) {
+      showErrorToast(
+        t("console_mode_unavailable"),
+        error instanceof Error ? error.message : String(error)
+      );
+    } finally {
+      setIsOpeningConsoleMode(false);
     }
   };
 
@@ -289,6 +324,36 @@ export function SettingsContextGeneral() {
               handleChange({ enableAutoInstall: !form.enableAutoInstall })
             }
           />
+        </div>
+      )}
+
+      {window.electron.platform === "linux" && (
+        <div className="settings-context-panel__group">
+          <h3>{t("console_mode")}</h3>
+
+          <p className="settings-context-panel__hint">
+            {t("console_mode_description")}
+          </p>
+
+          <CheckboxField
+            label={t("quit_on_console_mode")}
+            checked={form.quitOnConsoleModeLaunch}
+            onChange={() =>
+              handleChange({
+                quitOnConsoleModeLaunch: !form.quitOnConsoleModeLaunch,
+              })
+            }
+          />
+
+          <Button
+            theme="outline"
+            disabled={isOpeningConsoleMode}
+            onClick={handleOpenConsoleMode}
+          >
+            {isOpeningConsoleMode
+              ? t("console_mode_opening")
+              : t("open_console_mode")}
+          </Button>
         </div>
       )}
 

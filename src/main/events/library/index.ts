@@ -11,6 +11,7 @@ import "./extract-game-download";
 import "./get-default-wine-prefix-selection-path";
 import "./get-installed-proton-versions";
 import "./is-gamemode-available";
+import "./get-gamemode-availability";
 import "./is-steam-app-executable";
 import "./install-game-on-steam";
 import "./is-mangohud-available";

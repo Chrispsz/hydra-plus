@@ -81,6 +81,26 @@
     }
   }
 
+  &__health-row {
+    display: flex;
+    align-items: center;
+    gap: calc(globals.$spacing-unit * 1.5);
+  }
+
+  &__health-status {
+    margin: 0;
+    font-size: 12px;
+    color: globals.$muted-color;
+
+    &--healthy {
+      color: globals.$success-color;
+    }
+
+    &--unreachable {
+      color: globals.$danger-color;
+    }
+  }
+
   &__navigate-button {
     display: flex;
     align-items: center;

@@ -11,6 +11,29 @@ export interface DiskUsage {
   total: number;
 }
 
+export type ConsoleModeTarget =
+  | "elite-bigpicture"
+  | "steam-big-picture"
+  | "unavailable";
+
+export interface ConsoleModeLaunchResult {
+  launched: boolean;
+  target: ConsoleModeTarget;
+}
+
+/**
+ * Latency/status probe for a download source, shown in Settings > Fontes.
+ * Results are cached briefly so opening the page does not hammer the
+ * sources, and repeated failures surface as "unreachable" instead of
+ * stalling a search behind retries.
+ */
+export interface DownloadSourceHealth {
+  status: "healthy" | "unreachable";
+  latencyMs: number | null;
+  httpStatus: number | null;
+  checkedAt: string;
+}
+
 export interface GameRepack {
   id: string;
   title: string;

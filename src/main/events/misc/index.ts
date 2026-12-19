@@ -12,3 +12,4 @@ import "./hydra-api-call";
 import "./open-external";
 import "./open-main-window";
 import "./show-open-dialog";
+import "./open-console-mode";
