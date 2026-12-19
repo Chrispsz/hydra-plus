@@ -461,6 +461,9 @@ contextBridge.exposeInMainWorld("electron", {
   removeDownloadSource: (url: string, removeAll?: boolean) =>
     ipcRenderer.invoke("removeDownloadSource", url, removeAll),
   getDownloadSources: () => ipcRenderer.invoke("getDownloadSources"),
+  probeDownloadSourceHealth: (sourceUrl: string) =>
+    ipcRenderer.invoke("probeDownloadSourceHealth", sourceUrl),
+  openConsoleMode: () => ipcRenderer.invoke("openConsoleMode"),
   syncDownloadSources: () => ipcRenderer.invoke("syncDownloadSources"),
 
   /* Library */
@@ -486,6 +489,7 @@ contextBridge.exposeInMainWorld("electron", {
   ) =>
     ipcRenderer.invoke("toggleGameGamemode", shop, objectId, autoRunGamemode),
   isGamemodeAvailable: () => ipcRenderer.invoke("isGamemodeAvailable"),
+  getGamemodeAvailability: () => ipcRenderer.invoke("getGamemodeAvailability"),
   isSteamAppExecutable: (appId: string, executablePath: string) =>
     ipcRenderer.invoke("isSteamAppExecutable", appId, executablePath),
   installGameOnSteam: (steamAppId: string) =>

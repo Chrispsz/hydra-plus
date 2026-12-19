@@ -126,6 +126,7 @@ export function GameOptionsModal({
     () => game.launchFlags ?? []
   );
   const [gamemodeAvailable, setGamemodeAvailable] = useState(false);
+  const [gamemodeMissing32Bit, setGamemodeMissing32Bit] = useState(false);
   const [mangohudAvailable, setMangohudAvailable] = useState(false);
   const [winetricksAvailable, setWinetricksAvailable] = useState(false);
   const [selectedCategory, setSelectedCategory] =
@@ -231,9 +232,15 @@ export function GameOptionsModal({
       return;
     }
     globalThis.window.electron
-      .isGamemodeAvailable()
-      .then(setGamemodeAvailable)
-      .catch(() => setGamemodeAvailable(false));
+      .getGamemodeAvailability()
+      .then((availability) => {
+        setGamemodeAvailable(availability.available);
+        setGamemodeMissing32Bit(!availability.has32BitLibraries);
+      })
+      .catch(() => {
+        setGamemodeAvailable(false);
+        setGamemodeMissing32Bit(false);
+      });
   }, [visible]);
 
   useEffect(() => {
@@ -1103,7 +1110,11 @@ export function GameOptionsModal({
                   globalAutoRunGamemode={globalAutoRunGamemode}
                   globalAutoRunMangohud={globalAutoRunMangohud}
                   gamemodeAvailable={gamemodeAvailable}
+                  gamemodeMissing32Bit={gamemodeMissing32Bit}
                   mangohudAvailable={mangohudAvailable}
+                  isSteamOwnedGame={
+                    game.shop === "steam" && game.hasActiveSteamImport === true
+                  }
                   winetricksAvailable={winetricksAvailable}
                   gamemodeSiteUrl={GAMEMODE_SITE_URL}
                   mangohudSiteUrl={MANGOHUD_SITE_URL}

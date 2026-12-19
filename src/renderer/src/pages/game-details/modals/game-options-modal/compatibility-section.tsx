@@ -29,8 +29,20 @@ interface CompatibilitySettingsSectionProps {
   globalAutoRunGamemode: boolean;
   globalAutoRunMangohud: boolean;
   gamemodeAvailable: boolean;
+  /**
+   * Feral GameMode's 32-bit libraries (lib32-gamemode) are missing: the
+   * toggle still works for 64-bit games, but the user deserves a hint
+   * instead of a silent gap for 32-bit titles.
+   */
+  gamemodeMissing32Bit?: boolean;
   mangohudAvailable: boolean;
   winetricksAvailable: boolean;
+  /**
+   * The executable lives inside a Steam library: the Steam client owns
+   * the launch (steam://rungameid), the Proton version and the prefix —
+   * conflicting options are gated and a native-run notice is shown.
+   */
+  isSteamOwnedGame?: boolean;
   mangohudSiteUrl: string;
   gamemodeSiteUrl: string;
   launchFlags: string[];
@@ -53,8 +65,10 @@ export function CompatibilitySettingsSection({
   globalAutoRunGamemode,
   globalAutoRunMangohud,
   gamemodeAvailable,
+  gamemodeMissing32Bit,
   mangohudAvailable,
   winetricksAvailable,
+  isSteamOwnedGame,
   mangohudSiteUrl,
   gamemodeSiteUrl,
   onChangeWinePrefixPath,
@@ -117,6 +131,15 @@ export function CompatibilitySettingsSection({
           </h4>
         </div>
 
+        {isSteamOwnedGame && (
+          <p className="game-options-modal__steam-native-notice">
+            {t("steam_native_execution_notice", {
+              defaultValue:
+                "Native execution via Steam/Proton — the Steam client manages this game's prefix and runtime, and Jogar opens it through Steam.",
+            })}
+          </p>
+        )}
+
         <TextField
           value={displayedWinePrefixPath || ""}
           readOnly
@@ -129,11 +152,12 @@ export function CompatibilitySettingsSection({
                 type="button"
                 theme="outline"
                 onClick={onChangeWinePrefixPath}
+                disabled={isSteamOwnedGame}
               >
                 <FileDirectoryIcon />
                 {t("select_executable")}
               </Button>
-              {game.winePrefixPath && (
+              {game.winePrefixPath && !isSteamOwnedGame && (
                 <Button onClick={onClearWinePrefixPath} theme="outline">
                   {t("clear")}
                 </Button>
@@ -156,7 +180,7 @@ export function CompatibilitySettingsSection({
               type="button"
               theme="outline"
               onClick={onOpenWinetricks}
-              disabled={!winetricksAvailable}
+              disabled={!winetricksAvailable || isSteamOwnedGame}
               title={t("open_winetricks")}
             >
               <ButtonLabel>{t("open_winetricks")}</ButtonLabel>
@@ -181,6 +205,7 @@ export function CompatibilitySettingsSection({
           versions={protonVersions}
           selectedPath={selectedProtonPath}
           onChange={onChangeProtonVersion}
+          disabled={isSteamOwnedGame}
           radioName={`proton-version-${game.objectId}`}
           autoLabel={protonVersionAutoLabel}
           autoSourceDescription={protonSourceCachyOsAuto}
@@ -238,6 +263,15 @@ export function CompatibilitySettingsSection({
 
           {gamemodeToggleDisabled && gamemodeTooltipId && (
             <Tooltip id={gamemodeTooltipId} />
+          )}
+
+          {gamemodeAvailable && gamemodeMissing32Bit && (
+            <p className="game-options-modal__gamemode-lib32-hint">
+              {t("gamemode_missing_32bit_hint", {
+                defaultValue:
+                  "32-bit games will run without GameMode; install lib32-gamemode to cover them.",
+              })}
+            </p>
           )}
         </div>
 

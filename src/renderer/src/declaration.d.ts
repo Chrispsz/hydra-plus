@@ -15,6 +15,8 @@ import type {
   ShopDetailsWithAssets,
   Game,
   DiskUsage,
+  ConsoleModeLaunchResult,
+  DownloadSourceHealth,
   NetworkInterface,
   DownloadSource,
   ProtonVersion,
@@ -274,6 +276,10 @@ declare global {
       autoRunGamemode: boolean
     ) => Promise<void>;
     isGamemodeAvailable: () => Promise<boolean>;
+    getGamemodeAvailability: () => Promise<{
+      available: boolean;
+      has32BitLibraries: boolean;
+    }>;
     isSteamAppExecutable: (
       appId: string,
       executablePath: string
@@ -527,6 +533,10 @@ declare global {
       downloadSourceId?: string
     ) => Promise<void>;
     getDownloadSources: () => Promise<DownloadSource[]>;
+    probeDownloadSourceHealth: (
+      sourceUrl: string
+    ) => Promise<DownloadSourceHealth>;
+    openConsoleMode: () => Promise<ConsoleModeLaunchResult>;
     syncDownloadSources: () => Promise<void>;
 
     /* Hardware */

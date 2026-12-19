@@ -422,6 +422,8 @@
     "cloud_save_v2_view_files": "View files",
     "cloud_save_v2_view_conflicts": "View conflicts",
     "cloud_save_v2_resolve_before_launch": "Resolve the conflict before launching the game.",
+    "steam_native_execution_notice": "Native execution via Steam/Proton — the Steam client manages this game's prefix and runtime, and Jogar opens it through Steam.",
+    "gamemode_missing_32bit_hint": "32-bit games will run without GameMode; install lib32-gamemode to cover them.",
     "cloud_save_v2_launch_restore_failed": "The cloud save could not be restored before launching, so the game was not started. Review the cloud save panel below and try again.",
     "cloud_save_v2_close_game_before_manual_sync": "Close the game to sync manually or resolve conflicts.",
     "cloud_save_v2_files_modal_title": "Recognized local files",
@@ -805,6 +807,10 @@
     "download_source_failed": "Error",
     "download_source_dead": "Offline",
     "download_source_no_information": "No information available",
+    "source_health_check": "Test",
+    "source_health_checking": "Checking...",
+    "source_health_ok": "Reachable · {{latency}} ms",
+    "source_health_unreachable": "Unreachable (HTTP {{httpStatus}})",
     "sync_download_sources": "Sync sources",
     "removed_download_source": "Download source removed",
     "removed_all_download_sources": "All download sources removed",
@@ -922,10 +928,21 @@
     "diagnostics_export": "Export diagnostics",
     "diagnostics_exporting": "Exporting...",
     "diagnostics_exported_title": "Diagnostics exported",
-    "diagnostics_export_failed": "Failed to export diagnostics"
+    "diagnostics_export_failed": "Failed to export diagnostics",
+    "console_mode": "Console Mode",
+    "console_mode_description": "Hand the living room screen over to a controller-first session. Archcraft Elite's elite-bigpicture is used when installed; any other distro falls back to Steam Big Picture.",
+    "open_console_mode": "Open Console Mode",
+    "console_mode_opening": "Opening...",
+    "console_mode_opened": "Console Mode opened",
+    "console_mode_via_steam": "via Steam Big Picture",
+    "console_mode_via_elite": "via Archcraft Elite",
+    "console_mode_unavailable": "Console Mode unavailable",
+    "console_mode_unavailable_hint": "Install elite-bigpicture (Archcraft Elite) or Steam",
+    "quit_on_console_mode": "Close Hydra after opening Console Mode (frees its memory)"
   },
   "system_tray": {
     "open": "Open Hydra",
+    "console_mode": "Console Mode",
     "quit": "Quit"
   },
   "game_card": {

@@ -15,6 +15,8 @@ import {
 import { updateGameExecutablePath } from "@main/helpers/update-executable-path";
 import { gamesSublevel, levelKeys } from "@main/level";
 import { createGame } from "@main/services";
+import { getSteamLibraryFolders } from "@main/services/steam";
+import { isPathInsideSteamInstallDirectory } from "@main/services/steam-integration/steam-installation-core";
 import { GameExecutables, logger, WindowManager } from "@main/services";
 import { runAutomaticCloudSaveSync } from "@main/services/cloud-save";
 import { clearMissingExecutables } from "@main/services/clear-missing-executables";
@@ -24,8 +26,13 @@ import {
   loadSteamAppInfo,
 } from "@main/services/steam-integration/steam-launch-executables";
 import type { Game, GameShop } from "@types";
+import type { InstalledSteamApp } from "@main/services/steam-integration/steam-installation-core";
 
 const SCAN_DIRECTORIES = [String.raw`C:\Games`, String.raw`D:\Games`];
+
+// Steamworks Common Redistributables — present on every Steam install,
+// never a game.
+const STEAMWORKS_REDISTRIBUTABLES_APP_ID = "228980";
 
 const DISCOVERED_GAMES_SHOP: GameShop = "steam";
 const DISCOVERED_GAMES_CHUNK_SIZE = 4;
@@ -194,16 +201,31 @@ const findInstalledSteamGames = async (): Promise<InstalledSteamGames> => {
       const type = appInfos.get(app.appId)?.type;
       return type === undefined || type === "game";
     });
+    // Steamworks redistributables and the compatibility runtimes are
+    // "installed" apps too — never import them as games.
+    const isRuntimeApp = (app: InstalledSteamApp) =>
+      app.appId === STEAMWORKS_REDISTRIBUTABLES_APP_ID ||
+      /^(proton\b|steam linux runtime|steamworks redistributables)/i.test(
+        app.name ?? ""
+      );
+    const importableApps = gameApps.filter((app) => !isRuntimeApp(app));
+    if (importableApps.length !== gameApps.length) {
+      logger.info(
+        `[ScanInstalledGames] Skipping ${
+          gameApps.length - importableApps.length
+        } Steam runtime/tool entries`
+      );
+    }
     const resolved = await resolveSteamLaunchExecutables(
       appInfos,
-      new Map(gameApps.map((app) => [app.appId, app.installDirectory]))
+      new Map(importableApps.map((app) => [app.appId, app.installDirectory]))
     );
-    const unresolvedDirectories = gameApps
+    const unresolvedDirectories = importableApps
       .filter((app) => !resolved.has(app.appId))
       .map((app) => app.installDirectory);
 
     logger.info(
-      `[ScanInstalledGames] Resolved ${resolved.size} of ${gameApps.length} installed Steam games from Steam's app info`
+      `[ScanInstalledGames] Resolved ${resolved.size} of ${importableApps.length} installed Steam games from Steam's app info`
     );
 
     return {
@@ -795,9 +817,24 @@ export const addGameOutsideLibrary = async (
   const gameKey = levelKeys.game(DISCOVERED_GAMES_SHOP, objectId);
   const existingGame = await gamesSublevel.get(gameKey);
 
+  // Executables that live inside a Steam library belong to games the Steam
+  // client installed: they run natively through steam:// and their saves
+  // live in Steam's Proton prefix. Mark the record so the launch path,
+  // playtime policy and the compatibility UI can act accordingly.
+  const steamLibraryFolders = await getSteamLibraryFolders().catch(() => []);
+  const isSteamOwnedGame = steamLibraryFolders.some((libraryFolder) =>
+    isPathInsideSteamInstallDirectory(
+      executablePath,
+      path.join(libraryFolder, "steamapps", "common")
+    )
+  );
+
   const game: Game = updateGameExecutablePath(
     {
       ...existingGame,
+      ...(isSteamOwnedGame
+        ? { hasActiveSteamImport: true, source: "steam" as const }
+        : {}),
       title: existingGame?.title ?? assets.title,
       iconUrl: assets.iconUrl,
       libraryHeroImageUrl: assets.libraryHeroImageUrl,

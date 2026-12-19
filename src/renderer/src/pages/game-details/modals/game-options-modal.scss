@@ -289,6 +289,22 @@ $disc-menu-transition-duration: 0.15s;
     gap: calc(globals.$spacing-unit / 3);
   }
 
+  &__steam-native-notice {
+    margin: 0;
+    padding: calc(globals.$spacing-unit / 1.5);
+    border: 1px solid globals.$border-color;
+    border-radius: 4px;
+    color: globals.$muted-color;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  &__gamemode-lib32-hint {
+    margin: 0;
+    color: globals.$muted-color;
+    font-size: 12px;
+  }
+
   &__gamemode-link {
     display: inline-flex;
     align-items: center;

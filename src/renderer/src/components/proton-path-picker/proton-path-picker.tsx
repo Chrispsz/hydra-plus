@@ -8,6 +8,12 @@ export interface ProtonPathPickerProps {
   versions: ProtonVersion[];
   selectedPath: string;
   onChange: (value: string) => void;
+  /**
+   * Games the Steam client owns run with Steam's own Proton setting;
+   * the picker is shown read-only instead of hidden so the configured
+   * runtime stays visible.
+   */
+  disabled?: boolean;
   radioName: string;
   autoLabel: string;
   autoSourceDescription: string;
@@ -40,6 +46,7 @@ export function ProtonPathPicker({
   autoSourceDescription,
   steamSourceDescription,
   compatibilityToolsSourceDescription,
+  disabled,
 }: Readonly<ProtonPathPickerProps>) {
   const protonTooltipId = useId();
 
@@ -49,6 +56,7 @@ export function ProtonPathPicker({
         name={radioName}
         value=""
         checked={selectedPath === ""}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value)}
         className="proton-path-picker__option"
         labelClassName="proton-path-picker__option-label"
@@ -69,6 +77,7 @@ export function ProtonPathPicker({
           name={radioName}
           value={version.path}
           checked={selectedPath === version.path}
+          disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           className="proton-path-picker__option"
           labelClassName="proton-path-picker__option-label"
