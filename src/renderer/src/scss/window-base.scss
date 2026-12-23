@@ -15,14 +15,14 @@
      element; :where() keeps specificity at 0 so component styles always win and
      the ring never shows on mouse :focus, only on :focus-visible) */
   :where(
-      button,
-      a,
-      input,
-      select,
-      textarea,
-      [role="button"],
-      [tabindex]
-    ):focus-visible {
+    button,
+    a,
+    input,
+    select,
+    textarea,
+    [role="button"],
+    [tabindex]
+  ):focus-visible {
     outline: none;
     box-shadow:
       0 0 0 2px globals.$color-ring-offset,
