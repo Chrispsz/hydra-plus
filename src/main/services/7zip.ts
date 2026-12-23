@@ -1,5 +1,12 @@
 import { app } from "electron";
-import Seven, { CommandLineSwitches } from "node-7z";
+// Type-only import: erased at build, keeps the CommandLineSwitches shape.
+import type { CommandLineSwitches } from "node-7z";
+
+// node-7z is only needed when an archive operation actually runs; loading
+// it at boot pulled the whole package into the main bundle parse.
+let sevenZModule: typeof import("node-7z") | undefined;
+const getSevenZ = async () =>
+  (sevenZModule ??= await import("node-7z")).default;
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -89,6 +96,8 @@ export class SevenZip {
     const destination = outputPath ?? cwd ?? process.cwd();
 
     await fs.promises.mkdir(destination, { recursive: true });
+
+    const Seven = await getSevenZ();
 
     return new Promise((resolve, reject) => {
       let settled = false;
@@ -205,6 +214,8 @@ export class SevenZip {
     signal?.throwIfAborted();
     await fs.promises.mkdir(path.dirname(destinationPath), { recursive: true });
     signal?.throwIfAborted();
+
+    const Seven = await getSevenZ();
 
     return new Promise((resolve, reject) => {
       const options: CommandLineSwitches = {

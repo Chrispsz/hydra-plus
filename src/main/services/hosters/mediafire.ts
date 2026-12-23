@@ -1,4 +1,4 @@
-import fetch from "node-fetch";
+// Native fetch (Node 24): node-fetch was only ever a phantom hoisted dep.
 import { browserUserAgent } from "@main/helpers/browser-user-agent";
 
 export class MediafireApi {

@@ -594,6 +594,13 @@ export class DownloadManager {
     const activeDownloadKey = this.downloadingGameId;
     const generation = this.startGeneration;
 
+    // Idle shortcut: with no active download and no disk-space queue
+    // there is nothing to supervise, so skip the status round-trips.
+    // The 2s tick stays for when a download actually starts.
+    if (!activeDownloadKey && !this.queueHeldForDiskSpace) {
+      return;
+    }
+
     if (activeDownloadKey) {
       const activeDownload = await downloadsSublevel.get(activeDownloadKey);
 
@@ -1155,6 +1162,13 @@ export class DownloadManager {
     }
   }
 
+  /**
+   * The seed poll runs every 2s. When nothing is seeding, only the first
+   * empty result is broadcast — spamming an empty "on-seeding-status"
+   * IPC twice a second kept the renderer awake for no reason.
+   */
+  private static lastSeedPollWasEmpty = false;
+
   public static async getSeedStatus() {
     let seedStatus: LibtorrentPayload[] = [];
 
@@ -1164,14 +1178,22 @@ export class DownloadManager {
       ).then((res) => res.data);
     } catch (error) {
       logger.error("[DownloadManager] Torrent seed status poll failed", error);
-      WindowManager.sendToAppWindows("on-seeding-status", []);
+      if (!this.lastSeedPollWasEmpty) {
+        WindowManager.sendToAppWindows("on-seeding-status", []);
+        this.lastSeedPollWasEmpty = true;
+      }
       return;
     }
 
     if (!seedStatus.length) {
-      WindowManager.sendToAppWindows("on-seeding-status", []);
+      if (!this.lastSeedPollWasEmpty) {
+        WindowManager.sendToAppWindows("on-seeding-status", []);
+        this.lastSeedPollWasEmpty = true;
+      }
       return;
     }
+
+    this.lastSeedPollWasEmpty = false;
 
     const now = Date.now();
 

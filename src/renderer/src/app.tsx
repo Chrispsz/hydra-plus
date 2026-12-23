@@ -102,6 +102,10 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    // Bootstrap once on mount. The library keeps itself fresh through the
+    // download/presence event subscriptions below (and on sign in/out), so
+    // refetching everything on every route change only burned IPC and
+    // re-rendered the whole tree on navigation.
     Promise.all([
       levelDBService.get("userPreferences", null, "json"),
       updateLibrary(),
@@ -109,7 +113,8 @@ export function App() {
     ]).then(([preferences]) => {
       dispatch(setUserPreferences(preferences as UserPreferences | null));
     });
-  }, [navigate, location.pathname, dispatch, updateLibrary, fetchUserDetails]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bootstrap only
+  }, []);
 
   // Hydra account session lifecycle: the sign in flow opens the auth
   // window and the profile's download sources sync main-side; the

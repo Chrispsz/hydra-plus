@@ -52,10 +52,24 @@ globalThis.addEventListener("error", (event) => {
   logger.error("Uncaught error", event.error ?? event.message);
 });
 
-const isStaging = await globalThis.electron.isStaging();
-addCookieInterceptor(isStaging);
+// Boot in parallel: the four awaits below are independent (staging flag,
+// session sweep, i18n resources, saved preferences) and used to run
+// back-to-back, paying four IPC roundtrips before the first paint.
+const [isStaging, , , userPreferences] = (await Promise.all([
+  globalThis.electron.isStaging(),
+  clearStateFromPreviousSession(),
+  i18n.use(initReactI18next).init({
+    resources,
+    lng: "pt-BR",
+    fallbackLng: "en",
+    interpolation: {
+      escapeValue: false,
+    },
+  }),
+  levelDBService.get("userPreferences", null, "json"),
+])) as [boolean, unknown, unknown, { language?: string } | null];
 
-await clearStateFromPreviousSession();
+addCookieInterceptor(isStaging);
 
 const syncDocumentLanguage = (language: string) => {
   document.documentElement.lang = language;
@@ -65,21 +79,6 @@ const syncDocumentLanguage = (language: string) => {
 // Hydra Plus ships only pt-BR and English; Portuguese is the default
 // language. A saved preference is honored only when it is one of the two
 // supported locales (older installs may carry a removed language).
-await i18n.use(initReactI18next).init({
-  resources,
-  lng: "pt-BR",
-  fallbackLng: "en",
-  interpolation: {
-    escapeValue: false,
-  },
-});
-
-const userPreferences = (await levelDBService.get(
-  "userPreferences",
-  null,
-  "json"
-)) as { language?: string } | null;
-
 const savedLanguage = userPreferences?.language;
 
 if (savedLanguage === "en" || savedLanguage === "pt-BR") {

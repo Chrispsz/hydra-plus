@@ -10,11 +10,8 @@ import { db, downloadsSublevel, gamesSublevel, levelKeys } from "@main/level";
 import { FILE_EXTENSIONS_TO_EXTRACT, removeSymbolsFromName } from "@shared";
 import type { ExtractionFailure, GameShop, UserPreferences } from "@types";
 import axios from "axios";
-import createDesktopShortcut from "create-desktop-shortcuts";
 import fs from "node:fs";
 import path from "node:path";
-import pngToIco from "png-to-ico";
-import sharp from "sharp";
 import { ExtractionProgress, SevenZip } from "./7zip";
 import {
   resolveResetStatus,
@@ -30,6 +27,14 @@ import { deleteArchiveFile } from "@main/events/library/delete-archive";
 import { SystemPath } from "./system-path";
 import { WindowManager } from "./window-manager";
 import { runAutomaticCloudSaveSync } from "./cloud-save";
+
+// Heavy image/shortcut packages load on first use: icon conversion and
+// shortcut creation are rare operations, and pulling sharp + png-to-ico +
+// create-desktop-shortcuts into every boot cost real parse time.
+const getSharp = async () => (await import("sharp")).default;
+const getPngToIco = async () => (await import("png-to-ico")).default;
+const getCreateDesktopShortcut = async () =>
+  (await import("create-desktop-shortcuts")).default;
 
 const PROGRESS_THROTTLE_MS = 1000;
 
@@ -534,6 +539,9 @@ export class GameFilesManager {
         }
 
         // Convert to square PNG (256x256 is standard for ICO), then to ICO
+        const sharp = await getSharp();
+        const pngToIco = await getPngToIco();
+
         const pngBuffer = await sharp(imageBuffer)
           .resize(256, 256, { fit: "cover" })
           .png()
@@ -633,12 +641,12 @@ export class GameFilesManager {
     return deepLinkArgument;
   }
 
-  private createWindowsShortcut(
+  private async createWindowsShortcut(
     shortcutName: string,
     outputPath: string,
     deepLink: string,
     iconPath?: string | null
-  ): boolean {
+  ): Promise<boolean> {
     fs.mkdirSync(outputPath, { recursive: true });
 
     const linkPath = path.join(outputPath, `${shortcutName}.lnk`);
@@ -648,6 +656,8 @@ export class GameFilesManager {
     this.deleteShortcutIfExists(urlPath);
 
     const windowVbsPath = getWindowsVbsPath();
+
+    const createDesktopShortcut = await getCreateDesktopShortcut();
 
     const nativeShortcutCreated = createDesktopShortcut({
       windows: {
@@ -697,7 +707,7 @@ export class GameFilesManager {
       const iconPath = await this.downloadGameIcon();
 
       if (process.platform === "win32") {
-        const desktopSuccess = this.createWindowsShortcut(
+        const desktopSuccess = await this.createWindowsShortcut(
           shortcutName,
           SystemPath.getPath("desktop"),
           deepLink,
@@ -718,7 +728,7 @@ export class GameFilesManager {
           "Programs"
         );
 
-        const startMenuSuccess = this.createWindowsShortcut(
+        const startMenuSuccess = await this.createWindowsShortcut(
           shortcutName,
           startMenuPath,
           deepLink,
@@ -740,6 +750,8 @@ export class GameFilesManager {
           outputPath: SystemPath.getPath("desktop"),
           icon: iconPath ?? undefined,
         };
+
+        const createDesktopShortcut = await getCreateDesktopShortcut();
 
         const desktopSuccess = createDesktopShortcut({
           windows: { ...options, VBScriptPath: windowVbsPath },

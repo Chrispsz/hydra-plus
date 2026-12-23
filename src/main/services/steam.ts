@@ -1,9 +1,6 @@
 import axios from "axios";
 import path from "node:path";
 import fs from "node:fs";
-import { crc32 } from "crc";
-import WinReg from "winreg";
-import { parseBuffer, writeBuffer } from "steam-shortcut-editor";
 
 import type { SteamShortcut } from "@types";
 
@@ -13,6 +10,13 @@ import {
   parseSteamAppDetailsResponse,
   type SteamAppDetailsResponse,
 } from "./steam-app-details";
+
+// Windows/Steam-specific packages load on first use — most Linux boots
+// never touch the registry or the shortcuts.vdf editor.
+const getWinReg = async () => (await import("winreg")).default;
+const getSteamShortcutEditor = async () =>
+  await import("steam-shortcut-editor");
+const getCrc32 = async () => (await import("crc")).crc32;
 
 export const getSteamLocation = async () => {
   if (process.platform === "linux") {
@@ -43,6 +47,8 @@ export const getSteamLocation = async () => {
       "Steam"
     );
   }
+
+  const WinReg = await getWinReg();
 
   const regKey = new WinReg({
     hive: WinReg.HKCU,
@@ -203,16 +209,18 @@ export const getSteamShortcuts = async (steamUserId: number) => {
     return [];
   }
 
+  const { parseBuffer } = await getSteamShortcutEditor();
   const shortcuts = parseBuffer(fs.readFileSync(shortcutsPath));
 
   return shortcuts.shortcuts as SteamShortcut[];
 };
 
-export const generateSteamShortcutAppId = (
+export const generateSteamShortcutAppId = async (
   exePath: string,
   gameName: string
 ) => {
   const input = exePath + gameName;
+  const crc32 = await getCrc32();
   const crcValue = crc32(input) >>> 0;
   const steamAppId = (crcValue | 0x80000000) >>> 0;
   return steamAppId;
@@ -227,15 +235,15 @@ interface SteamShortcutLaunchConfig {
   launchOptions?: string;
 }
 
-export const composeSteamShortcut = (
+export const composeSteamShortcut = async (
   title: string,
   executablePath: string,
   iconPath: string | null,
   options?: CreateSteamShortcutOptions,
   launchConfig: SteamShortcutLaunchConfig = {}
-): SteamShortcut => {
+): Promise<SteamShortcut> => {
   return {
-    appid: generateSteamShortcutAppId(
+    appid: await generateSteamShortcutAppId(
       executablePath,
       launchConfig.appIdSeed ?? title
     ),
@@ -261,6 +269,7 @@ export const writeSteamShortcuts = async (
   steamUserId: number,
   shortcuts: SteamShortcut[]
 ) => {
+  const { writeBuffer } = await getSteamShortcutEditor();
   const buffer = writeBuffer({ shortcuts });
 
   return fs.promises.writeFile(

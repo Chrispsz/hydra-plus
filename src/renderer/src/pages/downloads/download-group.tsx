@@ -75,22 +75,29 @@ function SpeedChart({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animationFrameId: number;
-    let resizeObserver: ResizeObserver | null = null;
+    let lastCanvasWidth = -1;
+    let lastCanvasHeight = -1;
 
     const draw = () => {
       const clientWidth = canvas.clientWidth;
       const clientHeight = canvas.clientHeight;
-      if (clientWidth <= 0 || clientHeight <= 0) {
-        animationFrameId = requestAnimationFrame(draw);
-        return;
-      }
+      if (clientWidth <= 0 || clientHeight <= 0) return;
 
       const dpr = window.devicePixelRatio || 1;
 
-      canvas.width = clientWidth * dpr;
-      canvas.height = clientHeight * dpr;
-      ctx.scale(dpr, dpr);
+      // Only resize the backing store when the layout actually changed:
+      // resetting width/height wipes the canvas and forces a reallocation
+      // on every redraw.
+      if (
+        clientWidth !== lastCanvasWidth ||
+        clientHeight !== lastCanvasHeight
+      ) {
+        canvas.width = clientWidth * dpr;
+        canvas.height = clientHeight * dpr;
+        ctx.scale(dpr, dpr);
+        lastCanvasWidth = clientWidth;
+        lastCanvasHeight = clientHeight;
+      }
 
       const width = clientWidth;
       const height = clientHeight;
@@ -159,23 +166,19 @@ function SpeedChart({
           }
         }
       }
-      animationFrameId = requestAnimationFrame(draw);
     };
 
-    animationFrameId = requestAnimationFrame(draw);
-    resizeObserver = new ResizeObserver(() => {
-      if (animationFrameId) {
-        cancelAnimationFrame(animationFrameId);
-      }
-      draw();
-    });
+    draw();
+
+    // Redraw on layout changes only. The speed history updates every 2s
+    // via IPC, so a continuous requestAnimationFrame loop (the previous
+    // implementation) burned CPU redrawing the same frame ~60 times per
+    // second while the launcher sat idle.
+    const resizeObserver = new ResizeObserver(() => draw());
     resizeObserver.observe(canvas);
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      }
+      resizeObserver.disconnect();
     };
   }, [speeds, peakSpeed, color]);
 

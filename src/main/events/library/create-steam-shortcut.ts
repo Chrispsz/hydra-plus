@@ -228,7 +228,7 @@ const createSteamShortcut = async (
   const executablePath = shortcutTarget?.executablePath ?? game.executablePath!;
   const launchOptions = shortcutTarget?.arguments ?? "";
 
-  const newShortcut = composeSteamShortcut(
+  const newShortcut = await composeSteamShortcut(
     game.title,
     executablePath,
     iconImage,
