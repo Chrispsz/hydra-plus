@@ -16,7 +16,12 @@ import {
   CheckboxField,
   SteamIcon,
 } from "@renderer/components";
-import type { DownloadSource, Game, GameRepack } from "@types";
+import type {
+  DownloadSource,
+  DownloadSourceHealth,
+  Game,
+  GameRepack,
+} from "@types";
 
 import { DownloadSettingsModal } from "./download-settings-modal";
 import { gameDetailsContext } from "@renderer/context";
@@ -36,6 +41,39 @@ import {
   isSteamImportedGame,
 } from "@renderer/helpers";
 import "./repacks-modal.scss";
+
+/** Host origin of an HTTP(S) download URI; null for magnets and garbage. */
+const downloadUriHost = (uri: string): string | null => {
+  try {
+    const url = new URL(uri.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+};
+
+const formatThroughput = (bytesPerSecond: number): string => {
+  if (bytesPerSecond >= 1024 * 1024) {
+    return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`;
+  }
+  return `${Math.max(1, Math.round(bytesPerSecond / 1024))} KB/s`;
+};
+
+/** Higher = better quality; -1 = never measured. */
+const qualityRank = (health: DownloadSourceHealth | null): number => {
+  if (!health || health.status === "unreachable") return health ? 0 : -1;
+  switch (health.grade) {
+    case "fast":
+      return 4;
+    case "medium":
+      return 3;
+    case "slow":
+      return 2;
+    default:
+      return 1;
+  }
+};
 
 export interface RepacksModalProps {
   visible: boolean;
@@ -66,6 +104,13 @@ export function RepacksModal({
     []
   );
   const [filterTerm, setFilterTerm] = useState("");
+
+  /** Persisted/measured quality scores keyed by download host origin. */
+  const [uriHealth, setUriHealth] = useState<
+    Record<string, DownloadSourceHealth>
+  >({});
+  const [isProbingHealth, setIsProbingHealth] = useState(false);
+  const [sortByQuality, setSortByQuality] = useState(false);
 
   const [lastCheckTimestamp, setLastCheckTimestamp] = useState<string | null>(
     null
@@ -151,8 +196,25 @@ export function RepacksModal({
   }, [visible, game, dispatch]);
 
   const sortedRepacks = useMemo(() => {
-    return orderBy(repacks, [(repack) => repack.uploadDate], ["desc"]);
-  }, [repacks]);
+    const base = orderBy(repacks, [(repack) => repack.uploadDate], ["desc"]);
+
+    if (!sortByQuality) return base;
+
+    return orderBy(
+      base,
+      [
+        (repack) => {
+          for (const uri of Array.isArray(repack.uris) ? repack.uris : []) {
+            const host = downloadUriHost(uri);
+            if (host && uriHealth[host]) return qualityRank(uriHealth[host]);
+          }
+          return -1;
+        },
+        (repack) => repack.uploadDate,
+      ],
+      ["desc", "desc"]
+    );
+  }, [repacks, sortByQuality, uriHealth]);
 
   const getRepackAvailabilityStatus = (
     repack: GameRepack
@@ -265,8 +327,63 @@ export function RepacksModal({
       setFilterTerm("");
       setSelectedFingerprints([]);
       setIsFilterDrawerOpen(false);
+      setSortByQuality(false);
+      return;
     }
-  }, [visible]);
+
+    // Hydrate the quality badges from the persisted scores — no network
+    // traffic, just what the last measurement left behind.
+    const uris = repacks.flatMap((repack) =>
+      Array.isArray(repack.uris) ? repack.uris : []
+    );
+
+    if (uris.length === 0) return;
+
+    window.electron
+      .getCachedDownloadUrisHealth(uris)
+      .then((health) => {
+        setUriHealth((current) => ({ ...current, ...health }));
+      })
+      .catch(() => undefined);
+  }, [visible, repacks]);
+
+  const handleProbeSourceQuality = async () => {
+    // One sample URI per host is enough: the score is per host.
+    const seenHosts = new Set<string>();
+    const sampleUris: string[] = [];
+
+    for (const repack of filteredRepacks.length
+      ? filteredRepacks
+      : sortedRepacks) {
+      for (const uri of Array.isArray(repack.uris) ? repack.uris : []) {
+        const host = downloadUriHost(uri);
+        if (!host || seenHosts.has(host)) continue;
+        seenHosts.add(host);
+        sampleUris.push(uri);
+      }
+    }
+
+    if (sampleUris.length === 0) return;
+
+    setIsProbingHealth(true);
+    try {
+      const health = await window.electron.probeDownloadUrisHealth(sampleUris);
+      setUriHealth((current) => ({ ...current, ...health }));
+    } catch {
+      // Individual failures are already reflected per host as
+      // "unreachable" scores; a global error keeps the previous badges.
+    } finally {
+      setIsProbingHealth(false);
+    }
+  };
+
+  const getRepackHealth = (repack: GameRepack): DownloadSourceHealth | null => {
+    for (const uri of Array.isArray(repack.uris) ? repack.uris : []) {
+      const host = downloadUriHost(uri);
+      if (host && uriHealth[host]) return uriHealth[host];
+    }
+    return null;
+  };
 
   return (
     <>
@@ -292,6 +409,31 @@ export function RepacksModal({
               value={filterTerm}
               onChange={handleFilter}
             />
+            {repacks.length > 0 && (
+              <Button
+                type="button"
+                theme="outline"
+                disabled={isProbingHealth}
+                onClick={handleProbeSourceQuality}
+                className="repacks-modal__filter-toggle"
+              >
+                {isProbingHealth
+                  ? t("source_quality_testing")
+                  : t("source_quality_test")}
+              </Button>
+            )}
+            {repacks.length > 0 && (
+              <Button
+                type="button"
+                theme={sortByQuality ? "primary" : "outline"}
+                onClick={() => setSortByQuality(!sortByQuality)}
+                className="repacks-modal__filter-toggle"
+              >
+                {sortByQuality
+                  ? t("source_quality_sort_active")
+                  : t("source_quality_sort")}
+              </Button>
+            )}
             {downloadSources.length > 0 && (
               <Button
                 type="button"
@@ -396,6 +538,11 @@ export function RepacksModal({
                   checkIfLastDownloadedOption(repack);
                 const availabilityStatus = getRepackAvailabilityStatus(repack);
                 const tooltipId = `availability-orb-${repack.id}`;
+                const health = getRepackHealth(repack);
+                const qualityKey =
+                  health?.status === "unreachable"
+                    ? "offline"
+                    : (health?.grade ?? null);
 
                 return (
                   <Button
@@ -430,6 +577,27 @@ export function RepacksModal({
                       {repack.fileSize} - {repack.downloadSourceName} -{" "}
                       {repack.uploadDate ? formatDate(repack.uploadDate) : ""}
                     </p>
+
+                    {qualityKey && health && (
+                      <span
+                        className={`repacks-modal__quality-badge repacks-modal__quality-badge--${qualityKey}`}
+                      >
+                        {[
+                          t(
+                            `source_quality_${qualityKey === "offline" ? "offline" : qualityKey}`
+                          ),
+                          health.throughputBytesPerSecond
+                            ? formatThroughput(health.throughputBytesPerSecond)
+                            : health.latencyMs != null
+                              ? t("source_quality_latency", {
+                                  latency: health.latencyMs,
+                                })
+                              : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    )}
                   </Button>
                 );
               })}

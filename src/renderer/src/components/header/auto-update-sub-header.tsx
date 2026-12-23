@@ -26,6 +26,7 @@ type PortableUpdatePhase =
  */
 export function AutoUpdateSubHeader() {
   const [isReadyToInstall, setIsReadyToInstall] = useState(false);
+  const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
   const [newVersion, setNewVersion] = useState<string | null>(null);
   const [isAutoInstallAvailable, setIsAutoInstallAvailable] = useState(false);
   // A failed auto download falls back to the visible releases-page link
@@ -49,6 +50,10 @@ export function AutoUpdateSubHeader() {
       (event: AppUpdaterEvent) => {
         if (event.type == "update-available") {
           setNewVersion(event.info.version);
+        }
+
+        if (event.type == "update-download-progress") {
+          setDownloadPercent(event.percent);
         }
 
         if (event.type == "update-downloaded") {
@@ -183,6 +188,25 @@ export function AutoUpdateSubHeader() {
           />
           {t("version_available_install", { version })}
         </button>
+      </header>
+    );
+  }
+
+  // Auto download in flight: show the progress instead of a silent gap
+  // between "update available" and "ready to install".
+  if (downloadPercent != null) {
+    return (
+      <header className="auto-update-sub-header">
+        <span className="auto-update-sub-header__new-version-button auto-update-sub-header__new-version-button--static">
+          <SyncIcon
+            className="auto-update-sub-header__new-version-icon auto-update-sub-header__new-version-icon--spinning"
+            size={12}
+          />
+          {t("version_downloading_progress", {
+            version,
+            progress: downloadPercent,
+          })}
+        </span>
       </header>
     );
   }

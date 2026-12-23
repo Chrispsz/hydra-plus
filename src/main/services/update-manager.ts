@@ -56,6 +56,13 @@ export class UpdateManager {
       .on("update-available", (info: UpdateInfo) => {
         this.sendEvent({ type: "update-available", info });
       })
+      .on("download-progress", (progress: { percent?: number }) => {
+        const percent =
+          typeof progress?.percent === "number"
+            ? Math.min(100, Math.round(progress.percent))
+            : 0;
+        this.sendEvent({ type: "update-download-progress", percent });
+      })
       .on("update-downloaded", () => {
         this.sendEvent({ type: "update-downloaded" });
       })

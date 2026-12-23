@@ -62,16 +62,11 @@ const obfuscate = (): Plugin => ({
 });
 
 // Ported inline from upstream e0a7a7973 (src/big-picture/
-// vite-content-security-policy.ts). The fork has no Big Picture build and no
-// theme editor, so the plugin lives here and the Monaco CDN path (theme
+// vite-content-security-policy.ts). The fork has no Big Picture build and
+// no theme editor, so the plugin lives here and the Monaco CDN path (theme
 // editor only, upstream) is deliberately NOT an allowed script source.
-// The external resources bundle loads the Chatwoot support chat SDK and the
-// Formbricks survey SDK from these hosts (upstream 0efc3fadb).
-const EXTERNAL_RESOURCES_SCRIPT_ORIGINS = [
-  "https://chatwoot.hydralauncher.gg",
-  "https://forms.hydralauncher.gg",
-];
-
+// The upstream external-resources bundle (Chatwoot support chat + Formbricks
+// survey SDK) does not exist in this fork — those script origins are gone.
 const contentSecurityPolicy = (
   externalResourcesUrl: string | undefined
 ): Plugin => ({
@@ -80,7 +75,6 @@ const contentSecurityPolicy = (
     const scriptSources = [
       "'self'",
       ...(externalResourcesUrl ? [new URL(externalResourcesUrl).origin] : []),
-      ...EXTERNAL_RESOURCES_SCRIPT_ORIGINS,
       // React Refresh injects an inline preamble that only exists on the dev
       // server.
       ...(context.server ? ["'unsafe-inline'"] : []),

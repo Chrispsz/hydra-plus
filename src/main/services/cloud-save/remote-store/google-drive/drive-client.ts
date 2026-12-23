@@ -6,6 +6,7 @@ import axios, {
 import fs from "node:fs";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
+import { isDriveReauthRequired } from "../../drive-reauth-state";
 import { logger } from "@main/services/logger";
 
 import {
@@ -407,17 +408,35 @@ export const trashFile = async (fileId: string): Promise<void> => {
   }
 };
 
-/** Returns the e-mail of the linked Drive account (about.get). */
+/**
+ * Returns the e-mail of the linked Drive account (about.get).
+ *
+ * Failures are throttled: when the circuit breaker already knows the
+ * refresh token is dead, every status poll used to log the same warning
+ * twice per check — the breaker message is the actionable one, so the
+ * redundant per-call warning only logs while the failure is new.
+ */
+let lastEmailFailureMessage: string | null = null;
+
 export const getDriveAccountEmail = async (): Promise<string | null> => {
+  if (isDriveReauthRequired()) {
+    return null;
+  }
+
   try {
     const { data } = await authedRequest({
       url: `${DRIVE_API}/about`,
       params: { fields: "user" },
     });
+    lastEmailFailureMessage = null;
     const user = (data as { user?: { emailAddress?: string } }).user;
     return user?.emailAddress ?? null;
   } catch (error) {
-    logger.warn("Failed to resolve Google Drive account e-mail", error);
+    const message = error instanceof Error ? error.message : String(error);
+    if (message !== lastEmailFailureMessage) {
+      lastEmailFailureMessage = message;
+      logger.warn("Failed to resolve Google Drive account e-mail", error);
+    }
     return null;
   }
 };

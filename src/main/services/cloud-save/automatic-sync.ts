@@ -265,12 +265,36 @@ export const runAutomaticCloudSaveSyncDetailed = async (
           observation.observationKey,
           "failed"
         );
-        logger.error("[Cloud Save] Automatic sync failed", {
-          shop,
-          objectId,
-          trigger,
-          ...errorDetails,
-        });
+
+        // A Wine prefix that is not initialized yet is a normal state on
+        // the game page of a never-launched Windows game — the first
+        // launch creates it. Log it as an expectation instead of an
+        // error that repeats on every page visit.
+        const errorCode = errorDetails.errorCode;
+        const expectedPrefixCondition =
+          errorCode === "cloud_save_restore_prefix_invalid" ||
+          errorCode === "cloud_save_restore_prefix_unresolved" ||
+          errorCode === "cloud_save_restore_profile_unresolved";
+
+        if (expectedPrefixCondition) {
+          logger.warn(
+            "[Cloud Save] Sync skipped — Wine prefix not initialized yet (created on first launch)",
+            {
+              shop,
+              objectId,
+              trigger,
+              errorCode,
+            }
+          );
+        } else {
+          logger.error("[Cloud Save] Automatic sync failed", {
+            shop,
+            objectId,
+            trigger,
+            ...errorDetails,
+          });
+        }
+
         emitAutomaticSyncEvent({
           gameId: { objectId, shop },
           trigger,

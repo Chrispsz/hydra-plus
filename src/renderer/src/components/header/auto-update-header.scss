@@ -28,5 +28,26 @@
       text-decoration: underline;
       cursor: pointer;
     }
+
+    &--static {
+      cursor: default;
+
+      &:hover {
+        text-decoration: none;
+      }
+    }
+  }
+
+  &__new-version-icon--spinning {
+    animation: auto-update-icon-spin 1.2s linear infinite;
+  }
+}
+
+@keyframes auto-update-icon-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }

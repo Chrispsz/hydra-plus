@@ -77,6 +77,13 @@ export const formatDownloadProgress = (
   return `${progressPercentage.toFixed(fractionDigits ?? 2)}%`;
 };
 
+export const formatThroughput = (bytesPerSecond: number): string => {
+  if (bytesPerSecond >= 1024 * 1024) {
+    return `${(bytesPerSecond / (1024 * 1024)).toFixed(1)} MB/s`;
+  }
+  return `${Math.max(1, Math.round(bytesPerSecond / 1024))} KB/s`;
+};
+
 export const getGameTitleFromExecutablePath = (executablePath: string) =>
   (executablePath.split(/[\\/]/).pop() ?? "").replace(/\.[^/.]+$/, "");
 
