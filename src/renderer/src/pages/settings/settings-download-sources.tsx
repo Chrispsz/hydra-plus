@@ -17,6 +17,7 @@ import {
 } from "@primer/octicons-react";
 import { AddDownloadSourceModal } from "./add-download-source-modal";
 import { useAppDispatch, useToast } from "@renderer/hooks";
+import { formatThroughput } from "@renderer/helpers";
 import { useFormat } from "@renderer/hooks/use-format";
 import { DownloadSourceStatus } from "@shared";
 import { settingsContext } from "@renderer/context";
@@ -375,6 +376,14 @@ export function SettingsDownloadSources() {
                     {sourceHealth[downloadSource.id]?.status === "healthy"
                       ? t("source_health_ok", {
                           latency: sourceHealth[downloadSource.id]?.latencyMs,
+                          throughput:
+                            sourceHealth[downloadSource.id]
+                              ?.throughputBytesPerSecond != null
+                              ? formatThroughput(
+                                  sourceHealth[downloadSource.id]
+                                    ?.throughputBytesPerSecond ?? 0
+                                )
+                              : "—",
                         })
                       : t("source_health_unreachable", {
                           httpStatus:

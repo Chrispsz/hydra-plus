@@ -15,7 +15,6 @@ import type {
   ShopDetailsWithAssets,
   Game,
   DiskUsage,
-  ConsoleModeLaunchResult,
   DownloadSourceHealth,
   NetworkInterface,
   DownloadSource,
@@ -536,7 +535,12 @@ declare global {
     probeDownloadSourceHealth: (
       sourceUrl: string
     ) => Promise<DownloadSourceHealth>;
-    openConsoleMode: () => Promise<ConsoleModeLaunchResult>;
+    getCachedDownloadUrisHealth: (
+      uris: string[]
+    ) => Promise<Record<string, DownloadSourceHealth>>;
+    probeDownloadUrisHealth: (
+      uris: string[]
+    ) => Promise<Record<string, DownloadSourceHealth>>;
     syncDownloadSources: () => Promise<void>;
 
     /* Hardware */

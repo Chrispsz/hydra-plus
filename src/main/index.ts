@@ -366,12 +366,20 @@ app.on("open-url", (_event, url) => {
 // explicitly with Cmd + Q.
 app.on("window-all-closed", () => {
   WindowManager.clearMainWindow();
+
+  if (process.platform !== "darwin") {
+    app.quit();
+  }
 });
 
 let canAppBeClosed = false;
 let isAppClosing = false;
 
 app.on("before-quit", async (e) => {
+  // Window close handlers must let a real quit pass through instead of
+  // re-hiding the window into the tray.
+  WindowManager.markQuitting();
+
   if (!canAppBeClosed) {
     e.preventDefault();
     if (isAppClosing) return;

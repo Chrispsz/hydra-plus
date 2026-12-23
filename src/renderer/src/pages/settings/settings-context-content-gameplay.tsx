@@ -7,7 +7,6 @@ import { useAppSelector } from "@renderer/hooks";
 import type { UserPreferences } from "@types";
 
 const buildForm = (preferences: UserPreferences | null) => ({
-  autoplayGameTrailers: preferences?.autoplayGameTrailers ?? true,
   disableNsfwAlert: preferences?.disableNsfwAlert ?? false,
   enableNewDownloadOptionsBadges:
     preferences?.enableNewDownloadOptionsBadges ?? true,
@@ -37,16 +36,6 @@ export function SettingsContextContentGameplay() {
     <div className="settings-context-panel">
       <div className="settings-context-panel__group">
         <h3>{t("content_preferences")}</h3>
-
-        <CheckboxField
-          label={t("autoplay_trailers_on_game_page")}
-          checked={form.autoplayGameTrailers}
-          onChange={() =>
-            handleChange({
-              autoplayGameTrailers: !form.autoplayGameTrailers,
-            })
-          }
-        />
 
         <CheckboxField
           label={t("disable_nsfw_alert")}

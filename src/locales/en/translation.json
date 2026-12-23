@@ -709,7 +709,16 @@
     "online_mode_fix_missing": "Online-Fix patch not found in the game folder",
     "online_mode_fix_unknown": "Patch status unavailable",
     "online_mode_flatpak_warning": "Flatpak/Snap Steam detected — prefer your system's native Steam.",
-    "online_mode_last_error": "Error: {{error}}"
+    "online_mode_last_error": "Error: {{error}}",
+    "source_quality_test": "Test source quality",
+    "source_quality_testing": "Testing...",
+    "source_quality_sort": "Best first",
+    "source_quality_sort_active": "Best first",
+    "source_quality_fast": "Fast",
+    "source_quality_medium": "Medium",
+    "source_quality_slow": "Slow",
+    "source_quality_offline": "Offline",
+    "source_quality_latency": "{{latency}} ms"
   },
   "activation": {
     "title": "Activate Hydra",
@@ -774,13 +783,14 @@
   "settings": {
     "downloads_path": "Downloads path",
     "change": "Change…",
-    "quit_app_instead_hiding": "Don't hide Hydra when closing",
     "launch_with_system": "Launch Hydra on system start-up",
     "general": "General",
     "behavior": "Behavior",
     "performance_tools": "Performance tools",
     "app_basics": "App basics",
     "startup_behavior": "Startup behavior",
+    "keep_running_in_background": "Keep Hydra running in the background when closing",
+    "keep_running_in_background_description": "By default, closing the window exits Hydra completely — nothing keeps running without you knowing, and any active download is paused and resumed on the next launch. Enable this to keep Hydra in the system tray instead.",
     "download_behavior": "Download behavior",
     "network_interface": "Network adapter for torrents",
     "network_interface_default": "Default (all adapters)",
@@ -809,7 +819,7 @@
     "download_source_no_information": "No information available",
     "source_health_check": "Test",
     "source_health_checking": "Checking...",
-    "source_health_ok": "Reachable · {{latency}} ms",
+    "source_health_ok": "Reachable · {{latency}} ms · {{throughput}}",
     "source_health_unreachable": "Unreachable (HTTP {{httpStatus}})",
     "sync_download_sources": "Sync sources",
     "removed_download_source": "Download source removed",
@@ -863,7 +873,6 @@
     "select": "Select",
     "preview": "Preview",
     "remove": "Remove",
-    "autoplay_trailers_on_game_page": "Automatically start playing trailers on the game page",
     "hide_to_tray_on_game_start": "Hide Hydra to tray on game startup",
     "downloads": "Downloads",
     "create_shortcuts_on_download": "Create shortcuts when a game finishes downloading",
@@ -928,22 +937,15 @@
     "diagnostics_export": "Export diagnostics",
     "diagnostics_exporting": "Exporting...",
     "diagnostics_exported_title": "Diagnostics exported",
-    "diagnostics_export_failed": "Failed to export diagnostics",
-    "console_mode": "Console Mode",
-    "console_mode_description": "Hand the living room screen over to a controller-first session. Archcraft Elite's elite-bigpicture is used when installed; any other distro falls back to Steam Big Picture.",
-    "open_console_mode": "Open Console Mode",
-    "console_mode_opening": "Opening...",
-    "console_mode_opened": "Console Mode opened",
-    "console_mode_via_steam": "via Steam Big Picture",
-    "console_mode_via_elite": "via Archcraft Elite",
-    "console_mode_unavailable": "Console Mode unavailable",
-    "console_mode_unavailable_hint": "Install elite-bigpicture (Archcraft Elite) or Steam",
-    "quit_on_console_mode": "Close Hydra after opening Console Mode (frees its memory)"
+    "diagnostics_export_failed": "Failed to export diagnostics"
   },
   "system_tray": {
     "open": "Open Hydra",
-    "console_mode": "Console Mode",
-    "quit": "Quit"
+    "quit": "Quit",
+    "close_cancel": "Cancel",
+    "close_anyway": "Close Hydra",
+    "close_with_download_message": "A download is still running",
+    "close_with_download_detail": "Closing Hydra now pauses the download. It will resume automatically the next time you open the launcher. Nothing keeps running in the background."
   },
   "game_card": {
     "no_downloads": "No downloads available"

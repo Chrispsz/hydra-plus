@@ -463,7 +463,10 @@ contextBridge.exposeInMainWorld("electron", {
   getDownloadSources: () => ipcRenderer.invoke("getDownloadSources"),
   probeDownloadSourceHealth: (sourceUrl: string) =>
     ipcRenderer.invoke("probeDownloadSourceHealth", sourceUrl),
-  openConsoleMode: () => ipcRenderer.invoke("openConsoleMode"),
+  getCachedDownloadUrisHealth: (uris: string[]) =>
+    ipcRenderer.invoke("getCachedDownloadUrisHealth", uris),
+  probeDownloadUrisHealth: (uris: string[]) =>
+    ipcRenderer.invoke("probeDownloadUrisHealth", uris),
   syncDownloadSources: () => ipcRenderer.invoke("syncDownloadSources"),
 
   /* Library */

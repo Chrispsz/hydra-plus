@@ -19,6 +19,7 @@ import {
   Tray,
   WebContentsView,
   app,
+  dialog,
   nativeImage,
   nativeTheme,
   screen,
@@ -27,7 +28,6 @@ import {
 import { t } from "i18next";
 import { orderBy } from "lodash-es";
 import path from "node:path";
-import UserAgent from "user-agents";
 import { logger } from "./logger";
 import { HydraApi } from "./hydra-api";
 import type { AuthPage } from "@shared";
@@ -38,6 +38,33 @@ const isLinuxWayland =
     Boolean(process.env.WAYLAND_DISPLAY));
 
 export class WindowManager {
+  /**
+   * The random-browser-UA class for artwork requests loads on demand —
+   * requests that race the one-shot import fall back to a plain Chrome
+   * UA instead of paying the module cost at boot.
+   */
+  private static artworkUserAgentClass:
+    | (new () => {
+        toString(): string;
+      })
+    | null = null;
+
+  private static ensureArtworkUserAgentClass() {
+    if (this.artworkUserAgentClass) return;
+    void import("user-agents").then((module) => {
+      this.artworkUserAgentClass = module.default;
+    });
+  }
+
+  private static artworkUserAgent(): string {
+    if (this.artworkUserAgentClass) {
+      return new this.artworkUserAgentClass().toString();
+    }
+    // Conservative fallback until the module arrives (first artwork
+    // requests of a session at most).
+    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36";
+  }
+
   private static mainWindowInstance: Electron.BrowserWindow | null = null;
   private static gameLauncherWindowInstance: Electron.BrowserWindow | null =
     null;
@@ -65,6 +92,16 @@ export class WindowManager {
 
   public static clearMainWindow(): void {
     this.mainWindowInstance = null;
+  }
+
+  /**
+   * A real quit is flowing (tray Quit, updater, window-all-closed). Close
+   * handlers must not intercept it to hide the window back into the tray.
+   */
+  private static isQuitting = false;
+
+  public static markQuitting() {
+    this.isQuitting = true;
   }
 
   private static readonly DEFAULT_WINDOW_WIDTH = 1200;
@@ -230,6 +267,8 @@ export class WindowManager {
   public static async createMainWindow() {
     if (this.mainWindow) return;
 
+    this.ensureArtworkUserAgentClass();
+
     const userPreferences = await db
       .get<string, UserPreferences | null>(levelKeys.userPreferences, {
         valueEncoding: "json",
@@ -267,12 +306,10 @@ export class WindowManager {
           return callback(details);
         }
 
-        const userAgent = new UserAgent();
-
         callback({
           requestHeaders: {
             ...details.requestHeaders,
-            "user-agent": userAgent.toString(),
+            "user-agent": WindowManager.artworkUserAgent(),
           },
         });
       }
@@ -330,17 +367,13 @@ export class WindowManager {
       WindowManager.mainWindow?.show();
     });
 
-    mainWindow.on("close", async () => {
-      this.mainWindowInstance = null;
-
+    mainWindow.on("close", async (event) => {
       const userPreferences = await db.get<string, UserPreferences>(
         levelKeys.userPreferences,
         {
           valueEncoding: "json",
         }
       );
-
-      mainWindow.setProgressBar(-1);
 
       const lastBounds = mainWindow.getBounds();
       const isMaximized = mainWindow.isMaximized() ?? false;
@@ -359,8 +392,52 @@ export class WindowManager {
         : { ...lastBounds, isMaximized };
 
       await this.saveScreenConfig(screenConfig);
+      mainWindow.setProgressBar(-1);
 
-      if (userPreferences?.preferQuitInsteadOfHiding) {
+      // A genuine quit (tray Quit, updater restart, window-all-closed)
+      // must always destroy the window.
+      if (this.isQuitting) return;
+
+      if (userPreferences?.keepRunningInBackground) {
+        // Opt-in: the launcher keeps running in the system tray so
+        // downloads and seeding continue with the window closed.
+        event.preventDefault();
+        mainWindow.hide();
+        return;
+      }
+
+      // Default: closing the window exits Hydra. Ask once when a
+      // download is still running — quitting pauses it, and the paused
+      // state is restored on the next launch. The manager is imported
+      // lazily because it depends on this module.
+      const { DownloadManager } = await import("./download/download-manager");
+      if (DownloadManager.hasActiveDownload()) {
+        event.preventDefault();
+
+        const lng = userPreferences?.language;
+        const { response } = await dialog.showMessageBox(mainWindow, {
+          type: "question",
+          buttons: [
+            t("close_cancel", { ns: "system_tray", lng }),
+            t("close_anyway", { ns: "system_tray", lng }),
+          ],
+          defaultId: 1,
+          cancelId: 0,
+          message: t("close_with_download_message", {
+            ns: "system_tray",
+            lng,
+          }),
+          detail: t("close_with_download_detail", {
+            ns: "system_tray",
+            lng,
+          }),
+          noLink: true,
+        });
+
+        if (response === 0) return;
+
+        // Quit through the graceful path: before-quit pauses the
+        // download and persists its state for the next launch.
         app.quit();
       }
     });
@@ -440,8 +517,16 @@ export class WindowManager {
       fullscreenable: false,
       frame: false,
       backgroundColor: "#1c1c1c",
+      // Explicitly opaque: frameless windows on some Wayland compositors
+      // (wlroots/labwc) can fail to paint the background until the first
+      // click when transparency is involved. This splash must never look
+      // like a hole in the desktop.
+      transparent: false,
       icon,
-      skipTaskbar: false,
+      // A transient splash — it owns no taskbar entry and floats above
+      // the game window that is about to take focus.
+      skipTaskbar: true,
+      alwaysOnTop: true,
       webPreferences: {
         preload: path.join(__dirname, "../preload/index.mjs"),
         sandbox: false,
@@ -468,7 +553,9 @@ export class WindowManager {
 
   public static showGameLauncherWindow() {
     if (this.gameLauncherWindow && !this.gameLauncherWindow.isDestroyed()) {
-      this.gameLauncherWindow.show();
+      // showInactive: the game that is launching needs the focus — this
+      // splash only informs.
+      this.gameLauncherWindow.showInactive();
     }
   }
 
@@ -573,27 +660,6 @@ export class WindowManager {
             }
           },
         },
-        ...(process.platform === "linux"
-          ? [
-              {
-                label: t("console_mode", {
-                  ns: "system_tray",
-                  lng: language,
-                }),
-                type: "normal" as const,
-                click: () => {
-                  void import("./console-mode")
-                    .then(({ openConsoleMode }) => openConsoleMode())
-                    .then((result) => {
-                      if (result.launched) {
-                        app.quit();
-                      }
-                    })
-                    .catch(() => undefined);
-                },
-              },
-            ]
-          : []),
         {
           type: "separator",
         },
@@ -623,7 +689,7 @@ export class WindowManager {
       tray.popUpContextMenu(contextMenu);
     };
 
-    tray.setToolTip("Hydra Launcher");
+    tray.setToolTip("Hydra Plus");
 
     if (process.platform === "win32") {
       await updateSystemTray();

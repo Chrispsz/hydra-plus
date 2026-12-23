@@ -11,16 +11,6 @@ export interface DiskUsage {
   total: number;
 }
 
-export type ConsoleModeTarget =
-  | "elite-bigpicture"
-  | "steam-big-picture"
-  | "unavailable";
-
-export interface ConsoleModeLaunchResult {
-  launched: boolean;
-  target: ConsoleModeTarget;
-}
-
 /**
  * Latency/status probe for a download source, shown in Settings > Fontes.
  * Results are cached briefly so opening the page does not hammer the
@@ -28,10 +18,16 @@ export interface ConsoleModeLaunchResult {
  * stalling a search behind retries.
  */
 export interface DownloadSourceHealth {
+  /** healthy = answered a ranged GET; unreachable = network/HTTP failure. */
   status: "healthy" | "unreachable";
+  /** Time to first response byte, in milliseconds. */
   latencyMs: number | null;
   httpStatus: number | null;
   checkedAt: string;
+  /** Measured throughput over the sampling window, in bytes per second. */
+  throughputBytesPerSecond: number | null;
+  /** human-facing bucket derived from throughput (null when unreachable). */
+  grade: "fast" | "medium" | "slow" | null;
 }
 
 export interface GameRepack {
@@ -198,6 +194,7 @@ export interface SteamGame {
 
 export type AppUpdaterEvent =
   | { type: "update-available"; info: { version: string } }
+  | { type: "update-download-progress"; percent: number }
   | { type: "update-downloaded" }
   | { type: "update-error"; message: string };
 

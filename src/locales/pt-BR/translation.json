@@ -675,7 +675,16 @@
     "online_mode_fix_unknown": "Status do patch indisponível",
     "online_mode_flatpak_warning": "Steam Flatpak/Snap detectado — prefira o Steam nativo do sistema.",
     "online_mode_last_error": "Erro: {{error}}",
-    "no_similar_games": "Nenhum jogo similar encontrado"
+    "no_similar_games": "Nenhum jogo similar encontrado",
+    "source_quality_test": "Testar qualidade das fontes",
+    "source_quality_testing": "Testando...",
+    "source_quality_sort": "Melhores primeiro",
+    "source_quality_sort_active": "Melhores primeiro",
+    "source_quality_fast": "Rápida",
+    "source_quality_medium": "Média",
+    "source_quality_slow": "Lenta",
+    "source_quality_offline": "Offline",
+    "source_quality_latency": "{{latency}} ms"
   },
   "activation": {
     "title": "Ativação",
@@ -740,7 +749,6 @@
   "settings": {
     "downloads_path": "Diretório dos downloads",
     "change": "Alterar…",
-    "quit_app_instead_hiding": "Encerrar o Hydra em vez de apenas minimizá-lo ao fechar",
     "launch_with_system": "Iniciar o Hydra junto com o sistema",
     "general": "Geral",
     "content_gameplay": "Conteúdo e jogabilidade",
@@ -749,6 +757,8 @@
     "performance_tools": "Ferramentas de desempenho",
     "app_basics": "Noções básicas do aplicativo",
     "startup_behavior": "Comportamento na inicialização",
+    "keep_running_in_background": "Manter o Hydra em segundo plano ao fechar",
+    "keep_running_in_background_description": "Por padrão, fechar a janela encerra o Hydra completamente — nada continua rodando sem você saber, e qualquer download em andamento é pausado e retomado na próxima abertura. Ative para manter o Hydra na bandeja do sistema.",
     "download_behavior": "Comportamento de download",
     "network_interface": "Adaptador de rede para torrents",
     "network_interface_default": "Padrão (todos os adaptadores)",
@@ -775,7 +785,7 @@
     "download_source_no_information": "Sem informações",
     "source_health_check": "Testar",
     "source_health_checking": "Testando...",
-    "source_health_ok": "Acessível · {{latency}} ms",
+    "source_health_ok": "Funcionando · {{latency}} ms · {{throughput}}",
     "source_health_unreachable": "Inacessível (HTTP {{httpStatus}})",
     "sync_download_sources": "Sincronizar",
     "download_sources_synced_successfully": "Fontes de download sincronizadas",
@@ -822,7 +832,6 @@
     "select": "Selecionar",
     "preview": "Reproduzir",
     "remove": "Remover",
-    "autoplay_trailers_on_game_page": "Reproduzir trailers automaticamente na página do jogo",
     "hide_to_tray_on_game_start": "Ocultar o Hydra na bandeja ao iniciar um jogo",
     "downloads": "Downloads",
     "global_trackers": "Trackers",
@@ -894,22 +903,15 @@
     "diagnostics_export": "Exportar diagnóstico",
     "diagnostics_exporting": "Exportando...",
     "diagnostics_exported_title": "Diagnóstico exportado",
-    "diagnostics_export_failed": "Falha ao exportar o diagnóstico",
-    "console_mode": "Modo Console",
-    "console_mode_description": "Entrega a tela da sala para uma sessão pensada para controle. Usa o elite-bigpicture do Archcraft Elite quando instalado; em qualquer outra distro, cai para o Big Picture da Steam.",
-    "open_console_mode": "Abrir Modo Console",
-    "console_mode_opening": "Abrindo...",
-    "console_mode_opened": "Modo Console aberto",
-    "console_mode_via_steam": "via Big Picture da Steam",
-    "console_mode_via_elite": "via Archcraft Elite",
-    "console_mode_unavailable": "Modo Console indisponível",
-    "console_mode_unavailable_hint": "Instale o elite-bigpicture (Archcraft Elite) ou a Steam",
-    "quit_on_console_mode": "Fechar o Hydra ao abrir o Modo Console (libera a memória)"
+    "diagnostics_export_failed": "Falha ao exportar o diagnóstico"
   },
   "system_tray": {
     "open": "Abrir Hydra",
-    "console_mode": "Modo Console",
-    "quit": "Fechar"
+    "quit": "Fechar",
+    "close_cancel": "Cancelar",
+    "close_anyway": "Fechar o Hydra",
+    "close_with_download_message": "Ainda existe um download em andamento",
+    "close_with_download_detail": "Fechar o Hydra agora pausa o download. Ele será retomado automaticamente na próxima vez que você abrir o launcher. Nada continua rodando em segundo plano."
   },
   "game_card": {
     "no_downloads": "Sem downloads disponíveis"

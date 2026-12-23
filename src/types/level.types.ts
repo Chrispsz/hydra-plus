@@ -169,9 +169,23 @@ export interface UserPreferences {
   defaultWinePrefixPath?: string | null;
   downloadDirectories?: DownloadDirectoryPreference[];
   optionalDownloadsPaths?: string[];
-  ggDealsApiKey?: string | null;
   language?: string;
+  /**
+   * Keep the launcher alive in the system tray after the main window is
+   * closed. Default: false — closing the window exits Hydra completely,
+   * pausing any active download until the next launch.
+   */
+  keepRunningInBackground?: boolean;
+  /**
+   * @deprecated Legacy close-behavior key (v4.13.x). Migrated once to
+   * keepRunningInBackground; kept in the type so the migration can read
+   * the stored value on older installs.
+   */
   preferQuitInsteadOfHiding?: boolean;
+  /**
+   * One-shot marker for the close-behavior migration.
+   */
+  closeBehaviorMigrated?: boolean;
   runAtStartup?: boolean;
   startMinimized?: boolean;
   launchToLibraryPage?: boolean;
@@ -184,11 +198,9 @@ export interface UserPreferences {
    */
   autoInstallDefaultMigrated?: boolean;
   seedAfterDownloadComplete?: boolean;
-  showDownloadSpeedInMegabits?: boolean;
   showDownloadSpeedInMegabytes?: boolean;
   extractFilesByDefault?: boolean;
   deleteArchiveFilesAfterExtractionByDefault?: boolean;
-  autoplayGameTrailers?: boolean;
   hideToTrayOnGameStart?: boolean;
   enableNewDownloadOptionsBadges?: boolean;
   createStartMenuShortcut?: boolean;
@@ -206,11 +218,6 @@ export interface UserPreferences {
   hideSteamLibraryBadges?: boolean;
   autoplayAnimatedArtwork?: boolean;
   persistFiltersAndSorting?: boolean;
-  /**
-   * Quit Hydra after opening Modo Console (elite-bigpicture / Steam Big
-   * Picture), freeing the launcher's memory for the session. Default: true.
-   */
-  quitOnConsoleModeLaunch?: boolean;
 }
 
 export interface NetworkInterface {
