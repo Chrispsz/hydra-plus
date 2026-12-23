@@ -1,6 +1,11 @@
 import { runDownloadQueue } from "./download-work-queue.js";
 import fs from "node:fs";
 import {
+  isRetryableDownloadError,
+  isRetryableHttpStatus,
+  parseRetryAfterMs,
+} from "./js-http-downloader-helpers.js";
+import {
   markSavedRange,
   missingRanges,
   rangeResourceId,
@@ -14,6 +19,15 @@ const PARALLEL_RANGE_FAILURE_LIMIT = 2;
 const MAX_PARALLEL_CONNECTIONS = 16;
 const RANGE_CHECKPOINT_INTERVAL_MS = 1000;
 const STRONG_LAST_MODIFIED_AGE_MS = 60_000;
+// Per-connection resilience (ported from upstream Hydra's HTTP download
+// overhaul): a stalled range request aborts and retries on its own, long
+// before the download-wide watchdog would stop every connection.
+const RANGE_STALL_TIMEOUT_MS = 20_000;
+const RANGE_RETRY_BUDGET = 12;
+const RANGE_RETRY_BASE_DELAY_MS = 500;
+const RANGE_RETRY_MAX_DELAY_MS = 15_000;
+const MAX_RANGE_RETRY_AFTER_MS = 60_000;
+const REFUSAL_GATE_POLL_MS = 1_000;
 
 export const PARALLEL_RANGE_SIZE = 8 * 1024 * 1024;
 export const PARALLEL_RANGE_COUNT = 4;
@@ -44,6 +58,11 @@ export class ParallelRangeHttpStatusError extends Error {
   ) {
     super(`Byte range server returned HTTP ${statusCode}`);
   }
+}
+
+/** A range connection stopped producing data and will be retried alone. */
+export class RangeStallError extends Error {
+  readonly retryable = true;
 }
 
 export function shouldDowngradeParallelRanges(
@@ -143,6 +162,8 @@ export interface ParallelRangeDownloadOptions {
   beforeComplete?: () => Promise<void>;
   afterChunk: (length: number) => void;
   onReadPending: (offset: number, pending: boolean) => void;
+  /** Sink for per-connection resilience logs; keeps this module alias-free. */
+  onRangeLog?: (message: string) => void;
 }
 
 interface ByteRange {
@@ -167,6 +188,7 @@ export async function downloadParallelRanges({
   beforeComplete,
   afterChunk,
   onReadPending,
+  onRangeLog = () => {},
 }: ParallelRangeDownloadOptions): Promise<boolean> {
   const validator = getStrongRangeValidator(firstResponse);
   if (!validator) {
@@ -237,6 +259,127 @@ export async function downloadParallelRanges({
   };
   let nextJob = 0;
   let firstUsed = false;
+  // ---- Per-connection resilience -----------------------------------------
+  // One failed or stalled connection retries on its own while the others go
+  // on, instead of stopping the whole file. A refused host (429/503) makes
+  // every connection wait out the Retry-After and leaves it with fewer
+  // connections for the rest of the run.
+  let retryBudget = RANGE_RETRY_BUDGET;
+  let refusalGateUntil = 0;
+  let allowedWorkers = connectionCount;
+
+  const sleepCancellable = (ms: number): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      const onAbort = () => {
+        clearTimeout(timer);
+        reject(signal.reason ?? new Error("Download aborted"));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+
+  const withRangeStallTimeout = <T>(
+    start: (requestSignal: AbortSignal) => Promise<T>
+  ): Promise<T> => {
+    const requestController = new AbortController();
+    const onAbort = () => requestController.abort(signal.reason);
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener("abort", onAbort, { once: true });
+    }
+    let timer: NodeJS.Timeout | undefined;
+    return Promise.race([
+      start(requestController.signal),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          const stall = new RangeStallError("Range request stalled");
+          requestController.abort(stall);
+          reject(stall);
+        }, RANGE_STALL_TIMEOUT_MS);
+      }),
+    ]).finally(() => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", onAbort);
+    });
+  };
+
+  const waitForRefusalGate = async (): Promise<void> => {
+    for (;;) {
+      signal.throwIfAborted();
+      const wait = refusalGateUntil - Date.now();
+      if (wait <= 0) return;
+      await sleepCancellable(Math.min(wait, REFUSAL_GATE_POLL_MS));
+    }
+  };
+
+  /** First offset of [job.start, job.end] that is not saved yet, or null. */
+  const remainingJobRange = (job: ByteRange): ByteRange | null => {
+    let next = job.start;
+    for (const [start, end] of state.ranges) {
+      if (end <= next) continue;
+      if (start > next) break;
+      next = end;
+    }
+    return next <= job.end ? { start: next, end: job.end } : null;
+  };
+
+  const runJobWithRetries = async (job: ByteRange): Promise<void> => {
+    let attempt = 0;
+    for (;;) {
+      await waitForRefusalGate();
+      try {
+        await runRange(job);
+        retryBudget = RANGE_RETRY_BUDGET;
+        return;
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const statusError = error instanceof ParallelRangeHttpStatusError;
+        const retryable =
+          (statusError && isRetryableHttpStatus(error.statusCode)) ||
+          error instanceof RangeStallError ||
+          (!statusError && isRetryableDownloadError(error));
+        if (!retryable || retryBudget <= 0) throw error;
+        retryBudget -= 1;
+        attempt += 1;
+        const retryAfterMs = statusError
+          ? parseRetryAfterMs(error.retryAfter, Date.now())
+          : null;
+        const delay =
+          retryAfterMs !== null
+            ? Math.min(retryAfterMs, MAX_RANGE_RETRY_AFTER_MS)
+            : Math.min(
+                RANGE_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1),
+                RANGE_RETRY_MAX_DELAY_MS
+              );
+        if (error instanceof ParallelRangeHttpStatusError) {
+          refusalGateUntil = Math.max(refusalGateUntil, Date.now() + delay);
+          allowedWorkers = Math.max(1, allowedWorkers - 1);
+          onRangeLog(
+            `[ParallelRanges] Host refused a connection (HTTP ${error.statusCode}); ` +
+              `continuing with ${allowedWorkers} connection(s) after ${Math.round(delay)}ms`
+          );
+        } else {
+          onRangeLog(
+            `[ParallelRanges] Range ${job.start}-${job.end} failed ` +
+              `(${error instanceof Error ? error.message : String(error)}); ` +
+              `retry ${attempt} in ${Math.round(delay)}ms ` +
+              `(${retryBudget} retries left)`
+          );
+        }
+        if (delay > 0) await sleepCancellable(delay);
+        signal.throwIfAborted();
+        // Resume the job from its first unsaved byte instead of redoing it.
+        const remaining = remainingJobRange(job);
+        if (!remaining) return;
+        job = remaining;
+      }
+    }
+  };
+
   const runRange = async (range: ByteRange): Promise<void> => {
     signal.throwIfAborted();
     let response: Response;
@@ -247,14 +390,16 @@ export async function downloadParallelRanges({
     } else {
       onReadPending(range.start, true);
       try {
-        response = await fetch(url, {
-          headers: {
-            ...headers,
-            Range: `bytes=${range.start}-${range.end}`,
-            "If-Range": validator,
-          },
-          signal,
-        });
+        response = await withRangeStallTimeout((requestSignal) =>
+          fetch(url, {
+            headers: {
+              ...headers,
+              Range: `bytes=${range.start}-${range.end}`,
+              "If-Range": validator,
+            },
+            signal: requestSignal,
+          })
+        );
       } finally {
         onReadPending(range.start, false);
       }
@@ -301,9 +446,18 @@ export async function downloadParallelRanges({
         [Symbol.asyncIterator]: () => ({
           next: async () => {
             onReadPending(range.start, true);
+            let timer: NodeJS.Timeout | undefined;
             try {
-              return await reader.read();
+              return await Promise.race([
+                reader.read(),
+                new Promise<never>((_, reject) => {
+                  timer = setTimeout(() => {
+                    reject(new RangeStallError("Range read stalled"));
+                  }, RANGE_STALL_TIMEOUT_MS);
+                }),
+              ]);
             } finally {
+              clearTimeout(timer);
               onReadPending(range.start, false);
             }
           },
@@ -336,17 +490,19 @@ export async function downloadParallelRanges({
       throw error;
     }
   };
-  const worker = () =>
+  const worker = (workerId: number) =>
     runDownloadQueue(() => {
+      // Workers beyond the allowed count stand down while the host recovers.
+      if (workerId >= allowedWorkers) return undefined;
       const job = jobs[nextJob++];
-      return job ? runRange(job) : undefined;
+      return job ? runJobWithRetries(job) : undefined;
     }, signal);
   let workers: Promise<void>[] = [];
   try {
     await persist();
     workers = Array.from(
       { length: Math.min(connectionCount, jobs.length) },
-      () => worker()
+      (_, workerId) => worker(workerId)
     );
     try {
       await Promise.all(workers);

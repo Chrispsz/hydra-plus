@@ -871,6 +871,7 @@ export class JsHttpDownloader {
               if (pending) this.pendingRangeReads.set(offset, Date.now());
               else this.pendingRangeReads.delete(offset);
             },
+            onRangeLog: (message) => logger.log(message),
           });
         } catch (error) {
           if (
