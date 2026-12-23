@@ -7,7 +7,6 @@
     "src/locales/index.ts",
     "src/shared/**/*",
     "src/types/**/*",
-    "src/big-picture/vite-scope-big-picture-css.ts"
   ],
   "exclude": [
     "src/**/*.test.ts"

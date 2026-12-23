@@ -1,7 +1,9 @@
-import { downloadsSublevel, levelKeys } from "@main/level";
+import { downloadsSublevel, gamesSublevel, levelKeys } from "@main/level";
 import { Downloader } from "@shared";
 import { withDownloadActivation } from "./download/download-activation";
 import { DownloadManager } from "./download/download-manager";
+import { handleDownloadError } from "@main/helpers/download-error-handler";
+import { recordDownloadHostFailure } from "./download/download-host-stats";
 import { WindowManager } from "./window-manager";
 import { logger } from "./logger";
 import {
@@ -30,6 +32,37 @@ type ResumeIntent = ResumeDownloadStrategy | "queue";
 
 function getGameKey(download: Pick<Download, "shop" | "objectId">) {
   return levelKeys.game(download.shop, download.objectId);
+}
+
+/**
+ * Tells the UI why a download stopped activating (hoster unlock 401/502,
+ * network failure, invalid magnet...). Outside the download-settings modal
+ * there was no feedback at all: the download just silently went to the
+ * error state while the user stared at a frozen progress bar.
+ */
+async function notifyDownloadActivationFailure(
+  download: Download,
+  error: unknown
+) {
+  // Real download outcome: this host just failed to activate a download.
+  void recordDownloadHostFailure(download.uri).catch(() => {});
+
+  try {
+    const mapped = handleDownloadError(error, download.downloader);
+    const game = await gamesSublevel
+      .get(getGameKey(download))
+      .catch(() => undefined);
+
+    WindowManager.sendToAppWindows("on-download-failed", {
+      gameTitle: game?.title ?? download.objectId,
+      error: mapped.error ?? null,
+    });
+  } catch (notificationError) {
+    logger.warn(
+      "[DownloadOrchestrator] Failed to notify the download activation failure",
+      notificationError
+    );
+  }
 }
 
 function asQueuedDownload(download: Download) {
@@ -271,6 +304,8 @@ export class DownloadOrchestrator {
         );
 
         WindowManager.sendDownloadsUpdated();
+
+        void notifyDownloadActivationFailure(download, error);
 
         // The active slot is free again: keep the queue moving instead of
         // stalling on the download that failed to prepare (e.g. expired link),

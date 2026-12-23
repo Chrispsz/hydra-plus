@@ -15,7 +15,7 @@ import type {
   ShopDetailsWithAssets,
   Game,
   DiskUsage,
-  DownloadSourceHealth,
+  DownloadHostStat,
   NetworkInterface,
   DownloadSource,
   ProtonVersion,
@@ -509,6 +509,16 @@ declare global {
     onDownloadHalted: (
       cb: (gameTitle: string) => void
     ) => () => Electron.IpcRenderer;
+    onDownloadFailed: (
+      cb: (payload: { gameTitle: string; error: string | null }) => void
+    ) => () => Electron.IpcRenderer;
+    onGoogleDriveCleanupProgress: (
+      cb: (payload: {
+        kind: "trash" | "orphan";
+        deleted: number;
+        total: number;
+      }) => void
+    ) => () => Electron.IpcRenderer;
     onGameExecutableNotFound: (
       cb: (shop: GameShop, objectId: string) => void
     ) => () => Electron.IpcRenderer;
@@ -531,16 +541,9 @@ declare global {
       removeAll = false,
       downloadSourceId?: string
     ) => Promise<void>;
-    getDownloadSources: () => Promise<DownloadSource[]>;
-    probeDownloadSourceHealth: (
-      sourceUrl: string
-    ) => Promise<DownloadSourceHealth>;
-    getCachedDownloadUrisHealth: (
+    getDownloadHostStats: (
       uris: string[]
-    ) => Promise<Record<string, DownloadSourceHealth>>;
-    probeDownloadUrisHealth: (
-      uris: string[]
-    ) => Promise<Record<string, DownloadSourceHealth>>;
+    ) => Promise<Record<string, DownloadHostStat>>;
     syncDownloadSources: () => Promise<void>;
 
     /* Hardware */
@@ -576,6 +579,7 @@ declare global {
           needsAuth?: boolean;
           needsSubscription?: boolean;
           ifModifiedSince?: Date;
+          logResponseBody?: boolean;
         }
       ) => Promise<T>;
       post: <T = unknown>(

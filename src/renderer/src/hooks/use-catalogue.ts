@@ -63,20 +63,31 @@ export function useCatalogue() {
   const getSteamPublishers = useCallback(() => {
     window.electron.hydraApi
       .get<string[]>("/catalogue/steam/publishers", { needsAuth: false })
-      .then(setSteamPublishers);
+      .then(setSteamPublishers)
+      .catch(() => {
+        // Backend hiccup: the filter list simply stays empty.
+      });
   }, []);
 
   const getSteamDevelopers = useCallback(() => {
     window.electron.hydraApi
       .get<string[]>("/catalogue/steam/developers", { needsAuth: false })
-      .then(setSteamDevelopers);
+      .then(setSteamDevelopers)
+      .catch(() => {
+        // Backend hiccup: the filter list simply stays empty.
+      });
   }, []);
 
   const getDownloadSources = useCallback(() => {
-    levelDBService.values("downloadSources").then((results) => {
-      const sources = results as DownloadSource[];
-      setDownloadSources(sources.filter((source) => !!source.fingerprint));
-    });
+    levelDBService
+      .values("downloadSources")
+      .then((results) => {
+        const sources = results as DownloadSource[];
+        setDownloadSources(sources.filter((source) => !!source.fingerprint));
+      })
+      .catch(() => {
+        // Local DB hiccup: the filter list simply stays empty.
+      });
   }, []);
 
   useEffect(() => {

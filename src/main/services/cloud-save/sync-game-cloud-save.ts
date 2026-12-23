@@ -692,6 +692,17 @@ const executeGameCloudSaveSync = async ({
     }
   );
   await assertEnvironmentCurrent();
+
+  if (analysis.remoteManifestDegraded) {
+    // The active snapshot exists but its manifest could not be read
+    // (summary mismatch, interrupted Drive write...). Acting now would be a
+    // gamble: an upload would overwrite the cloud copy with the partial
+    // local view, and a restore cannot read the manifest either. Refuse and
+    // let the user repair through the snapshot history (restore an older
+    // version or delete the broken snapshot).
+    throw new Error("cloud_save_remote_manifest_unreadable");
+  }
+
   const initialState = analysis.state.state;
   const finish = createSyncFinisher(
     objectId,

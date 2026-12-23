@@ -65,6 +65,9 @@ export default function Home() {
           `/catalogue/${category}`
         ),
       }));
+    } catch {
+      // Offline or backend hiccup: keep the previous listing on screen
+      // instead of leaking an unhandled promise rejection.
     } finally {
       setIsLoading(false);
     }

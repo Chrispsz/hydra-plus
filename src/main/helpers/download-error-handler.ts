@@ -5,7 +5,10 @@ import { Downloader, DownloadError } from "@shared";
 type DownloadErrorResult = { ok: false; error?: string };
 const KNOWN_DOWNLOAD_ERRORS = new Set<string>(Object.values(DownloadError));
 
-const HYDRA_UNLOCK_DOWNLOADERS = new Set<Downloader>([Downloader.Datanodes]);
+const HYDRA_UNLOCK_DOWNLOADERS = new Set<Downloader>([
+  Downloader.Datanodes,
+  Downloader.VikingFile,
+]);
 
 const handleHydraUnlockError = (
   err: AxiosError,

@@ -32,7 +32,7 @@ import { GameShop, UserPreferences } from "@types";
 import { launchGame } from "./helpers";
 import { refreshPortableShortcutLauncher } from "./helpers/shortcut-launch";
 import { cleanupStaleAppImageMounts } from "./helpers/cleanup-stale-appimage-mounts";
-import { loadState } from "./main";
+import { loadState, startDownloadEngine } from "./main";
 import { NativeAddon } from "./services/native-addon";
 
 crashReporter.start({
@@ -242,6 +242,15 @@ const initializeApp = async () => {
 
   if (deepLinkArg) {
     handleDeepLinkPath(deepLinkArg);
+  }
+
+  // The window is already painted: now bring up the torrent engine, resume
+  // interrupted downloads and start the background loops. A torrent resume
+  // that has to scan files never blocks seeing the launcher again.
+  try {
+    await startDownloadEngine();
+  } catch (error) {
+    logger.error("Failed to start the download engine during startup", error);
   }
 };
 

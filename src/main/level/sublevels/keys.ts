@@ -16,7 +16,7 @@ export const levelKeys = {
   language: "language",
   screenState: "screenState",
   downloadSources: "downloadSources",
-  downloadSourceHealth: "downloadSourceHealth", // Ranged-GET quality scores per download host
+  downloadHostStats: "downloadHostStats", // Real download outcomes per HTTP host
   downloadSourcesCheckBaseline: "downloadSourcesCheckBaseline", // When we last started the app
   downloadSourcesSinceValue: "downloadSourcesSinceValue", // The 'since' value API used (for modal comparison)
   defaultDownloadSourcesSeededV2: "defaultDownloadSourcesSeededV2", // Whether the curated per-URL sources were handled

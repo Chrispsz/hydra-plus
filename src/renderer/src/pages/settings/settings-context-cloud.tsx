@@ -52,6 +52,21 @@ export function SettingsContextCloud() {
   const [pendingCleanup, setPendingCleanup] = useState<
     "trash" | "orphans" | null
   >(null);
+  const [cleanupProgress, setCleanupProgress] = useState<{
+    kind: "trash" | "orphan";
+    deleted: number;
+    total: number;
+  } | null>(null);
+
+  // Live "removing 3/5" feedback while a Drive cleanup runs, so the user
+  // never stares at a disabled button wondering if anything is happening.
+  useEffect(() => {
+    const unsubscribe =
+      window.electron.onGoogleDriveCleanupProgress(setCleanupProgress);
+    return () => {
+      unsubscribe();
+    };
+  }, []);
 
   // Local drafts so the number inputs don't clamp/persist on every keystroke
   // (typing "15" used to flash the minimum value mid-typing).
@@ -60,17 +75,20 @@ export function SettingsContextCloud() {
     null
   );
 
-  const refreshHygiene = useCallback(async () => {
-    if (!isDriveLinked) return;
-    setIsHygieneLoading(true);
-    try {
-      setHygiene(await window.electron.getGoogleDriveHygieneOverview());
-    } catch {
-      setHygiene(null);
-    } finally {
-      setIsHygieneLoading(false);
-    }
-  }, [isDriveLinked]);
+  const refreshHygiene = useCallback(
+    async (quiet = false) => {
+      if (!isDriveLinked) return;
+      if (!quiet) setIsHygieneLoading(true);
+      try {
+        setHygiene(await window.electron.getGoogleDriveHygieneOverview());
+      } catch {
+        if (!quiet) setHygiene(null);
+      } finally {
+        if (!quiet) setIsHygieneLoading(false);
+      }
+    },
+    [isDriveLinked]
+  );
 
   useEffect(() => {
     void refreshHygiene();
@@ -129,12 +147,46 @@ export function SettingsContextCloud() {
           size: formatBytes(result.freedBytes),
         })
       );
-      await refreshHygiene();
+
+      // Optimistic update: the counts we just acted on are known exactly,
+      // so adjust them in place instead of paying for a full Drive walk
+      // right now. A quiet background refresh follows up shortly after.
+      setHygiene((prev) => {
+        if (!prev) return prev;
+        if (kind === "trash") {
+          return {
+            ...prev,
+            trashedFileCount: Math.max(
+              0,
+              prev.trashedFileCount - result.deletedFiles
+            ),
+            trashedFileBytes: Math.max(
+              0,
+              prev.trashedFileBytes - result.freedBytes
+            ),
+          };
+        }
+        return {
+          ...prev,
+          blobCount: Math.max(0, prev.blobCount - result.deletedFiles),
+          blobBytes: Math.max(0, prev.blobBytes - result.freedBytes),
+          orphanBlobCount: Math.max(
+            0,
+            prev.orphanBlobCount - result.deletedFiles
+          ),
+          orphanBlobBytes: Math.max(
+            0,
+            prev.orphanBlobBytes - result.freedBytes
+          ),
+        };
+      });
+      void window.setTimeout(() => void refreshHygiene(true), 2_500);
     } catch {
       showErrorToast(t("google_drive_cleanup_error"));
     } finally {
       setIsCleaningTrash(false);
       setIsGcRunning(false);
+      setCleanupProgress(null);
     }
   };
 
@@ -288,9 +340,14 @@ export function SettingsContextCloud() {
               onClick={() => setPendingCleanup("trash")}
             >
               <TrashIcon />
-              {t("google_drive_cleanup_trash", {
-                count: hygiene?.trashedFileCount ?? 0,
-              })}
+              {isCleaningTrash && cleanupProgress?.kind === "trash"
+                ? t("google_drive_cleanup_running", {
+                    deleted: cleanupProgress.deleted,
+                    total: cleanupProgress.total,
+                  })
+                : t("google_drive_cleanup_trash", {
+                    count: hygiene?.trashedFileCount ?? 0,
+                  })}
             </Button>
             <Button
               type="button"
@@ -301,9 +358,14 @@ export function SettingsContextCloud() {
               onClick={() => setPendingCleanup("orphans")}
             >
               <TrashIcon />
-              {t("google_drive_cleanup_orphans", {
-                count: hygiene?.orphanBlobCount ?? 0,
-              })}
+              {isGcRunning && cleanupProgress?.kind === "orphan"
+                ? t("google_drive_cleanup_running", {
+                    deleted: cleanupProgress.deleted,
+                    total: cleanupProgress.total,
+                  })
+                : t("google_drive_cleanup_orphans", {
+                    count: hygiene?.orphanBlobCount ?? 0,
+                  })}
             </Button>
           </div>
         </div>

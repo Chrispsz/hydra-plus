@@ -25,7 +25,9 @@ import {
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
-const DRIVE_REQUEST_TIMEOUT_MS = 60_000;
+// Metadata round-trips (files.list, file reads) were timing out at 60s
+// and freezing whole panels; 20s is ample for a healthy Drive response.
+const DRIVE_REQUEST_TIMEOUT_MS = 20_000;
 const DRIVE_INACTIVITY_TIMEOUT_MS = 90_000;
 
 export const HYDRA_PLUS_ROOT_FOLDER_NAME = "Hydra Plus Saves";

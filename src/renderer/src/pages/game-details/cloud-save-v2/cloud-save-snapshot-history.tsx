@@ -116,7 +116,11 @@ export function CloudSaveSnapshotHistory({
     try {
       await window.electron.deleteGameSnapshotVersion(objectId, shop, version);
       showSuccessToast(t("cloud_save_history_delete_success", { version }));
-      await refreshVersions();
+      // Remove the row in place: re-reading every history manifest from the
+      // Drive serially just to drop one row made a 1-second delete feel like
+      // a 30-second one. A quiet re-sync runs afterwards in the background.
+      setVersions((prev) => prev.filter((entry) => entry.version !== version));
+      void window.setTimeout(() => void refreshVersions(), 2_500);
     } catch {
       showErrorToast(
         t("cloud_save_history_delete_error_title"),

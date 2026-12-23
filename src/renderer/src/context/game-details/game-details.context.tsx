@@ -366,6 +366,9 @@ export function GameDetailsContextProvider({
           {
             params,
             needsAuth: false,
+            // The full candidates array (every repack with magnet URIs) used
+            // to be dumped into network.txt wholesale on every open.
+            logResponseBody: false,
           }
         );
 

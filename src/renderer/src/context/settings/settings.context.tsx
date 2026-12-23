@@ -13,17 +13,15 @@ export type SettingsCategoryId =
   | "cloud"
   | "download_sources"
   | "content_gameplay"
-  | "integrations"
-  | "compatibility"
-  | "account_privacy";
+  | "compatibility";
 
 const legacyTabMap: Record<number, SettingsCategoryId> = {
   0: "general",
   1: "content_gameplay",
   2: "downloads",
   3: "general",
-  4: "integrations",
-  5: "account_privacy",
+  4: "general",
+  5: "general",
 };
 
 const isSettingsCategoryId = (value: string): value is SettingsCategoryId => {
@@ -33,9 +31,7 @@ const isSettingsCategoryId = (value: string): value is SettingsCategoryId => {
     "cloud",
     "download_sources",
     "content_gameplay",
-    "integrations",
     "compatibility",
-    "account_privacy",
   ].includes(value);
 };
 

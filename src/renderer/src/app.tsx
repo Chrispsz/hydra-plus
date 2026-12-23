@@ -282,6 +282,20 @@ export function App() {
           })
         );
       }),
+      window.electron.onDownloadFailed(({ gameTitle, error }) => {
+        updateLibrary();
+        showErrorToast(
+          t("download_error", { ns: "game_details" }),
+          [
+            gameTitle,
+            error
+              ? t(error, { ns: "game_details", defaultValue: error })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(": ")
+        );
+      }),
       window.electron.onArchiveDeletionPrompt((paths) => {
         setArchivePaths(paths);
         setShowArchiveDeletionModal(true);

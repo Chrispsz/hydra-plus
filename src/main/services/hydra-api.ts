@@ -199,23 +199,35 @@ export class HydraApi {
 
     await this.getMe().catch(() => null);
 
-    const { syncDownloadSourcesFromApi, syncProfileLibraryFromApi } =
-      await import("./user");
-    void syncDownloadSourcesFromApi();
+    const { syncProfileLibraryFromApi } = await import("./user");
     void syncProfileLibraryFromApi();
 
     WindowManager.sendToAppWindows("on-signin");
   }
 
-  /** Wipes the local session and notifies the app windows. */
-  static async handleSignOut() {
+  /** Wipes the local session from memory and disk, then notifies the app windows. */
+  static async dropSession() {
     this.userAuth = {
       accessToken: "",
       refreshToken: "",
       tokenExpirationTimestamp: 0,
     };
 
+    // Clear the stored credentials too, otherwise the next boot would
+    // "restore" a session the user explicitly signed out of.
+    await db
+      .batch([
+        { type: "del", key: levelKeys.auth },
+        { type: "del", key: levelKeys.user },
+      ])
+      .catch(() => {});
+
     WindowManager.sendToAppWindows("on-signout");
+  }
+
+  /** Signs the user out locally and tells the backend, best-effort. */
+  static async handleSignOut() {
+    await this.dropSession();
 
     this.post("/auth/logout", {}, { needsAuth: true }).catch(() => {});
   }
@@ -288,7 +300,14 @@ export class HydraApi {
       try {
         await this.refreshToken();
       } catch (err) {
-        await this.handleUnauthorizedError(err);
+        // A rejected refresh means the refresh token itself is dead: the
+        // session really is over, regardless of which request triggered it.
+        if (err instanceof AxiosError && err.response?.status === 401) {
+          logger.error("Refresh token rejected — dropping the current session");
+          await this.dropSession();
+        }
+
+        throw err;
       }
     }
   }
@@ -301,24 +320,29 @@ export class HydraApi {
     };
   }
 
-  private static readonly handleUnauthorizedError = async (err: unknown) => {
-    if (err instanceof AxiosError && err.response?.status === 401) {
+  private static readonly handleUnauthorizedError = async (
+    err: unknown,
+    options?: HydraApiOptions
+  ) => {
+    const isAuthError =
+      err instanceof AxiosError && err.response?.status === 401;
+
+    if (isAuthError && options?.needsAuth === true) {
+      // Only a 401 on an authenticated endpoint means *our* session died.
       logger.error("401 — dropping the current session");
-
-      this.userAuth = {
-        accessToken: "",
-        refreshToken: "",
-        tokenExpirationTimestamp: 0,
-      };
-
-      await db
-        .batch([
-          { type: "del", key: levelKeys.auth },
-          { type: "del", key: levelKeys.user },
-        ])
-        .catch(() => {});
-
-      WindowManager.sendToAppWindows("on-signout");
+      await this.dropSession();
+    } else if (isAuthError) {
+      // Anonymous endpoints that still carry the bearer (e.g. the hoster
+      // unlock proxy) answer 401 with their own entitlement errors such as
+      // auth/invalid-token. Wiping the session here would silently log the
+      // user out because one source failed, so the error is preserved for
+      // the caller to map into a proper user-facing message instead.
+      logger.warn(
+        "401 on an unauthenticated request — keeping the session",
+        err instanceof AxiosError
+          ? { url: err.config?.url, status: err.response?.status }
+          : undefined
+      );
     }
 
     throw err;
@@ -359,7 +383,7 @@ export class HydraApi {
         logResponseBody: options?.logResponseBody,
       })
       .then((response) => response.data)
-      .catch(this.handleUnauthorizedError);
+      .catch((err) => this.handleUnauthorizedError(err, options));
   }
 
   static async getResponse<T = any>(
@@ -389,7 +413,7 @@ export class HydraApi {
         data: response.data,
         headers: response.headers,
       }))
-      .catch(this.handleUnauthorizedError);
+      .catch((err) => this.handleUnauthorizedError(err, options));
   }
 
   static async post<T = any>(
@@ -405,7 +429,7 @@ export class HydraApi {
         signal: options?.signal,
       })
       .then((response) => response.data)
-      .catch(this.handleUnauthorizedError);
+      .catch((err) => this.handleUnauthorizedError(err, options));
   }
 
   static async postResponse<T = unknown>(
@@ -427,7 +451,7 @@ export class HydraApi {
         status: response.status,
         data: response.data,
       }))
-      .catch(this.handleUnauthorizedError);
+      .catch((err) => this.handleUnauthorizedError(err, options));
   }
 
   static async put<T = any>(
@@ -443,7 +467,7 @@ export class HydraApi {
         signal: options?.signal,
       })
       .then((response) => response.data)
-      .catch(this.handleUnauthorizedError);
+      .catch((err) => this.handleUnauthorizedError(err, options));
   }
 
   static async patch<T = any>(
@@ -459,7 +483,7 @@ export class HydraApi {
         signal: options?.signal,
       })
       .then((response) => response.data)
-      .catch(this.handleUnauthorizedError);
+      .catch((err) => this.handleUnauthorizedError(err, options));
   }
 
   static async delete<T = any>(url: string, options?: HydraApiOptions) {
@@ -471,7 +495,7 @@ export class HydraApi {
         signal: options?.signal,
       })
       .then((response) => response.data)
-      .catch(this.handleUnauthorizedError);
+      .catch((err) => this.handleUnauthorizedError(err, options));
   }
 
   static async checkDownloadSourcesChanges(

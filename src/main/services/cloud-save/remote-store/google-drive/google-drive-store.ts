@@ -44,6 +44,7 @@ import {
   trashFile,
   updateFileContent,
   uploadFile,
+  type DriveFileMetadata,
 } from "./drive-client";
 
 /**
@@ -326,52 +327,127 @@ const pruneOldVersions = async (
   }
 };
 
-const collectReferencedBlobHashes = async (): Promise<Set<string>> => {
-  const referenced = new Set<string>();
-  const { gamesId } = await ensureRootStructure();
-  const shopFolders = await listAllChildren(gamesId);
-  for (const shopFolder of shopFolders) {
-    if (shopFolder.mimeType !== "application/vnd.google-apps.folder") continue;
-    const gameFolders = await listAllChildren(shopFolder.id);
-    for (const gameFolder of gameFolders) {
-      if (gameFolder.mimeType !== "application/vnd.google-apps.folder")
-        continue;
+interface DriveGamesTreeStats {
+  referenced: Set<string>;
+  gameCount: number;
+  versionCount: number;
+  manifestBytes: number;
+}
 
-      const currentManifest = await findChildByName(
-        gameFolder.id,
-        MANIFEST_FILE_NAME
-      ).catch(() => null);
-      if (currentManifest) {
-        const manifest = await readFileJson<StoredManifest>(
-          currentManifest.id
-        ).catch(() => null);
-        if (manifest) {
-          for (const file of manifest.files) referenced.add(file.hash);
-        }
-      }
+const DRIVE_GAMES_WALK_CONCURRENCY = 6;
 
-      const historyFolder = await findChildByName(
-        gameFolder.id,
-        HISTORY_FOLDER_NAME
-      ).catch(() => null);
-      if (historyFolder?.mimeType === "application/vnd.google-apps.folder") {
-        const children = await listAllChildren(historyFolder.id).catch(
-          () => []
-        );
-        for (const child of children) {
-          if (parseVersionFileName(child.name) === null) continue;
-          const payload = await readFileJson<{
-            manifest?: StoredManifest;
-          }>(child.id).catch(() => null);
-          if (!payload?.manifest) continue;
-          for (const file of payload.manifest.files) {
-            referenced.add(file.hash);
-          }
-        }
+const collectGameFolderStats = async (
+  gameFolder: DriveFileMetadata
+): Promise<{
+  hashes: Set<string>;
+  gameCount: number;
+  versionCount: number;
+  manifestBytes: number;
+}> => {
+  const hashes = new Set<string>();
+  let versionCount = 0;
+  let manifestBytes = 0;
+
+  if (gameFolder.mimeType !== "application/vnd.google-apps.folder") {
+    return { hashes, gameCount: 0, versionCount, manifestBytes };
+  }
+
+  // One listing per game folder instead of two find-by-name probes: the
+  // children carry the sizes the hygiene overview needs anyway.
+  const gameChildren = await listAllChildren(gameFolder.id).catch(() => []);
+  const currentManifest = gameChildren.find(
+    (child) => child.name === MANIFEST_FILE_NAME
+  );
+  if (currentManifest) {
+    manifestBytes += Number(currentManifest.size ?? 0);
+
+    const manifest = await readFileJson<StoredManifest>(
+      currentManifest.id
+    ).catch(() => null);
+    if (manifest) {
+      for (const file of manifest.files) hashes.add(file.hash);
+    }
+  }
+
+  const historyFolder = gameChildren.find(
+    (child) =>
+      child.name === HISTORY_FOLDER_NAME &&
+      child.mimeType === "application/vnd.google-apps.folder"
+  );
+  if (historyFolder) {
+    const children = await listAllChildren(historyFolder.id).catch(() => []);
+    const versionFiles = children.filter(
+      (child) => parseVersionFileName(child.name) !== null
+    );
+    versionCount += versionFiles.length;
+    for (const child of versionFiles) {
+      manifestBytes += Number(child.size ?? 0);
+    }
+
+    // History manifests are independent of each other: read them in
+    // parallel instead of one HTTPS round-trip at a time.
+    const payloads = await mapWithConcurrency(
+      versionFiles,
+      DRIVE_GAMES_WALK_CONCURRENCY,
+      (child) =>
+        readFileJson<{ manifest?: StoredManifest }>(child.id).catch(() => null)
+    );
+    for (const payload of payloads) {
+      if (!payload?.manifest) continue;
+      for (const file of payload.manifest.files) {
+        hashes.add(file.hash);
       }
     }
   }
-  return referenced;
+
+  return {
+    hashes,
+    gameCount: 1,
+    versionCount,
+    manifestBytes,
+  };
+};
+
+/**
+ * Walks the whole games tree once, in parallel, collecting everything the
+ * hygiene overview and the orphan GC need. Previously this walked shop and
+ * game folders serially — hundreds of HTTPS round-trips one after another,
+ * which is why "remove unused blobs" and the overview refresh felt slow.
+ */
+const collectDriveGamesTreeStats = async (): Promise<DriveGamesTreeStats> => {
+  const { gamesId } = await ensureRootStructure();
+  const shopFolders = await listAllChildren(gamesId);
+
+  const referenced = new Set<string>();
+  let gameCount = 0;
+  let versionCount = 0;
+  let manifestBytes = 0;
+
+  const shopResults = await mapWithConcurrency(
+    shopFolders.filter(
+      (folder) => folder.mimeType === "application/vnd.google-apps.folder"
+    ),
+    DRIVE_GAMES_WALK_CONCURRENCY,
+    async (shopFolder) => {
+      const gameFolders = await listAllChildren(shopFolder.id).catch(() => []);
+      return mapWithConcurrency(
+        gameFolders,
+        DRIVE_GAMES_WALK_CONCURRENCY,
+        collectGameFolderStats
+      );
+    }
+  );
+
+  for (const gameResults of shopResults) {
+    for (const result of gameResults) {
+      for (const hash of result.hashes) referenced.add(hash);
+      gameCount += result.gameCount;
+      versionCount += result.versionCount;
+      manifestBytes += result.manifestBytes;
+    }
+  }
+
+  return { referenced, gameCount, versionCount, manifestBytes };
 };
 
 const downloadManifestBlobsToTemp = async (
@@ -856,61 +932,22 @@ export const googleDriveStore: CloudSaveRemoteStore = {
   },
 
   async getDriveHygieneOverview(): Promise<DriveHygieneOverview> {
-    const { rootId, blobsId } = await ensureRootStructure();
+    const { blobsId } = await ensureRootStructure();
 
-    const blobFiles = await listAllChildren(blobsId);
+    const [blobFiles, treeStats] = await Promise.all([
+      listAllChildren(blobsId),
+      collectDriveGamesTreeStats(),
+    ]);
+
     let blobBytes = 0;
     for (const blob of blobFiles) {
       blobBytes += Number(blob.size ?? 0);
     }
 
-    const rootChildren = await listAllChildren(rootId);
-    const gamesFolder = rootChildren.find(
-      (child) =>
-        child.name === "games" &&
-        child.mimeType === "application/vnd.google-apps.folder"
-    );
-    let versionCount = 0;
-    let gameCount = 0;
-    let manifestBytes = 0;
-    const referenced = await collectReferencedBlobHashes();
-
-    if (gamesFolder) {
-      const shopFolders = await listAllChildren(gamesFolder.id);
-      for (const shopFolder of shopFolders) {
-        if (shopFolder.mimeType !== "application/vnd.google-apps.folder")
-          continue;
-        const gameFolders = await listAllChildren(shopFolder.id);
-        for (const gameFolder of gameFolders) {
-          if (gameFolder.mimeType !== "application/vnd.google-apps.folder")
-            continue;
-          gameCount += 1;
-          const gameChildren = await listAllChildren(gameFolder.id).catch(
-            () => []
-          );
-          const manifest = gameChildren.find(
-            (child) => child.name === MANIFEST_FILE_NAME
-          );
-          if (manifest) manifestBytes += Number(manifest.size ?? 0);
-          const historyFolder = gameChildren.find(
-            (child) =>
-              child.name === HISTORY_FOLDER_NAME &&
-              child.mimeType === "application/vnd.google-apps.folder"
-          );
-          if (historyFolder) {
-            const children = await listAllChildren(historyFolder.id).catch(
-              () => []
-            );
-            versionCount += children.filter(
-              (child) => parseVersionFileName(child.name) !== null
-            ).length;
-            for (const child of children) {
-              manifestBytes += Number(child.size ?? 0);
-            }
-          }
-        }
-      }
-    }
+    const referenced = treeStats.referenced;
+    const versionCount = treeStats.versionCount;
+    const gameCount = treeStats.gameCount;
+    const manifestBytes = treeStats.manifestBytes;
 
     let orphanBlobCount = 0;
     let orphanBlobBytes = 0;
@@ -941,7 +978,9 @@ export const googleDriveStore: CloudSaveRemoteStore = {
     };
   },
 
-  async cleanupDriveTrash(): Promise<DriveCleanupResult> {
+  async cleanupDriveTrash(
+    onProgress?: (deleted: number, total: number) => void
+  ): Promise<DriveCleanupResult> {
     const trashed = await listAllTrashedFiles();
     let freedBytes = 0;
     let deleted = 0;
@@ -953,18 +992,26 @@ export const googleDriveStore: CloudSaveRemoteStore = {
         await deleteFileForever(file.id);
         freedBytes += Number(file.size ?? 0);
         deleted += 1;
+        onProgress?.(deleted, trashed.length);
       }
     );
 
-    logger.log(`Drive trash cleanup removed ${deleted} files`);
+    logger.log(
+      `Drive trash cleanup removed ${deleted} files (${freedBytes} bytes)`
+    );
     return { deletedFiles: deleted, freedBytes };
   },
 
-  async deleteOrphanBlobs(): Promise<DriveCleanupResult> {
+  async deleteOrphanBlobs(
+    onProgress?: (deleted: number, total: number) => void
+  ): Promise<DriveCleanupResult> {
     const { blobsId } = await ensureRootStructure();
-    const referenced = await collectReferencedBlobHashes();
-    const blobFiles = await listAllChildren(blobsId);
+    const [treeStats, blobFiles] = await Promise.all([
+      collectDriveGamesTreeStats(),
+      listAllChildren(blobsId),
+    ]);
 
+    const referenced = treeStats.referenced;
     const orphans = blobFiles.filter((blob) => {
       const hash = blob.name.replace(/\.blob(\.gz)?$/, "");
       return !referenced.has(hash);
@@ -979,10 +1026,13 @@ export const googleDriveStore: CloudSaveRemoteStore = {
         await deleteFileForever(blob.id);
         freedBytes += Number(blob.size ?? 0);
         deleted += 1;
+        onProgress?.(deleted, orphans.length);
       }
     );
 
-    logger.log(`Drive orphan GC removed ${deleted} blobs`);
+    logger.log(
+      `Drive orphan GC removed ${deleted} blobs (${freedBytes} bytes)`
+    );
     return { deletedFiles: deleted, freedBytes };
   },
 };

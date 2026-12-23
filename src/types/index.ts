@@ -12,22 +12,19 @@ export interface DiskUsage {
 }
 
 /**
- * Latency/status probe for a download source, shown in Settings > Fontes.
- * Results are cached briefly so opening the page does not hammer the
- * sources, and repeated failures surface as "unreachable" instead of
- * stalling a search behind retries.
+ * Real download outcomes recorded per HTTP host, aggregated by the
+ * download pipeline (no network probing). Used to rank download options
+ * in the repacks picker from what actually worked for this user.
  */
-export interface DownloadSourceHealth {
-  /** healthy = answered a ranged GET; unreachable = network/HTTP failure. */
-  status: "healthy" | "unreachable";
-  /** Time to first response byte, in milliseconds. */
-  latencyMs: number | null;
-  httpStatus: number | null;
-  checkedAt: string;
-  /** Measured throughput over the sampling window, in bytes per second. */
-  throughputBytesPerSecond: number | null;
-  /** human-facing bucket derived from throughput (null when unreachable). */
-  grade: "fast" | "medium" | "slow" | null;
+export interface DownloadHostStat {
+  host: string;
+  successCount: number;
+  failureCount: number;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  totalBytes: number;
+  totalDurationMs: number;
+  updatedAt: string;
 }
 
 export interface GameRepack {

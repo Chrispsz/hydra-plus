@@ -11,7 +11,6 @@ import {
   CommonRedistManager,
   DownloadManager,
   HydraApi,
-  syncDownloadSourcesFromApi,
   syncProfileLibraryFromApi,
   startMainLoop,
   Ludusavi,
@@ -25,7 +24,6 @@ import {
 } from "@main/services";
 import { migrateDownloadSources } from "./helpers/migrate-download-sources";
 import { getDirSize } from "./services/download/helpers";
-import { GofileApi } from "./services/hosters";
 import { watchSteamLibraries } from "./services/steam-integration/steam-install-watcher";
 import { seedDefaultDownloadSources } from "./helpers/seed-default-download-sources";
 import { defaultDownloadsPath } from "@main/constants";
@@ -192,7 +190,9 @@ export const loadState = async () => {
 
   await import("./events");
 
-  GofileApi.initialize();
+  // Gofile's guest token is now warmed lazily on the first gofile download
+  // (authorize() is self-sufficient) instead of spending a network round
+  // trip on every boot.
 
   if (
     userPreferences?.appendGlobalTrackersUrl &&
@@ -212,14 +212,22 @@ export const loadState = async () => {
   // First-run: curated download sources so search works out of the box.
   void seedDefaultDownloadSources();
 
-  // Signed-in users get their account's sources and game catalogue
-  // synced over on boot.
-  void syncDownloadSourcesFromApi();
+  // Signed-in users get their game catalogue synced over on boot. The
+  // per-account download-sources sync was removed: the endpoint answers
+  // 403 feature/feature-not-enabled for every account on every boot and
+  // sources are managed locally (plus the explicit settings sync button).
   void syncProfileLibraryFromApi();
 
   // Check for new download options on startup (if enabled)
   void DownloadSourcesChecker.checkForChanges();
+};
 
+/**
+ * Heavy, UI-independent download machinery. Runs right after the window is
+ * shown so first paint never waits on the torrent engine, download
+ * bootstrap or an interrupted-download resume (which can scan files).
+ */
+export const startDownloadEngine = async () => {
   const downloadToResume =
     await DownloadOrchestrator.bootstrapDownloadsOnStartup();
 

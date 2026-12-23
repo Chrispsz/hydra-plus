@@ -459,6 +459,8 @@ export interface CloudSaveOverview extends CloudSaveStateResult {
     totalSizeBytes: number;
   };
   isAutomaticSyncEnabled: boolean;
+  /** Set when the active snapshot manifest could not be read (summary mismatch, network...). */
+  remoteManifestDegraded?: string | null;
   suggestedAction: CloudSaveSyncAction;
   discoveredVariantCount: number;
   unresolvedRemoteVariantCount: number;

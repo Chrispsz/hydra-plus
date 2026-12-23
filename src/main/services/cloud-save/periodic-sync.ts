@@ -68,6 +68,15 @@ export const runPeriodicCloudSaveSync = async (): Promise<void> => {
 
   const now = Date.now();
 
+  // One compact summary per cycle instead of two multi-line objects per
+  // game: with 14 games that was ~170 log lines every 30 minutes for
+  // information that mostly repeated itself.
+  const cycleStats = {
+    checked: 0,
+    failed: 0,
+    actions: {} as Record<string, number>,
+  };
+
   try {
     const allGames = (await gamesSublevel.values().all()) as Game[];
     const aliveGameIds = new Set(allGames.map((game) => game.objectId));
@@ -103,14 +112,24 @@ export const runPeriodicCloudSaveSync = async (): Promise<void> => {
           "interval"
         );
         if (outcome.result) {
-          logger.log("[Cloud Save] Periodic sync completed", {
-            shop: game.shop,
-            objectId: game.objectId,
-            finalState: outcome.result.finalState,
-            action: outcome.result.action,
-          });
+          cycleStats.checked += 1;
+          cycleStats.actions[outcome.result.action] =
+            (cycleStats.actions[outcome.result.action] ?? 0) + 1;
+
+          // Only games that actually did something get their own line;
+          // the full per-game detail already lives in the "Automatic sync
+          // finished" log inside the sync itself.
+          if (
+            outcome.result.action !== "none" &&
+            outcome.result.action !== "conflict"
+          ) {
+            logger.log(
+              `[Cloud Save] Periodic sync ${outcome.result.action} { shop: '${game.shop}', objectId: '${game.objectId}', finalState: '${outcome.result.finalState}' }`
+            );
+          }
         }
       } catch (error) {
+        cycleStats.failed += 1;
         // Drive/Cloud errors carry their actionable code in `message`
         // ("google_drive_reauth_required", "google_drive_quota_exceeded",
         // …) — the name alone is always a useless "Error".
@@ -121,6 +140,15 @@ export const runPeriodicCloudSaveSync = async (): Promise<void> => {
           errorMessage: error instanceof Error ? error.message : String(error),
         });
       }
+    }
+
+    if (cycleStats.checked > 0 || cycleStats.failed > 0) {
+      const actionSummary = Object.entries(cycleStats.actions)
+        .map(([action, count]) => `${action}: ${count}`)
+        .join(", ");
+      logger.log(
+        `[Cloud Save] Periodic sync cycle done { checked: ${cycleStats.checked}, failed: ${cycleStats.failed}${actionSummary ? `, actions: { ${actionSummary} }` : ""} }`
+      );
     }
   } catch (error) {
     logger.warn("[Cloud Save] Periodic sync scan failed", error);

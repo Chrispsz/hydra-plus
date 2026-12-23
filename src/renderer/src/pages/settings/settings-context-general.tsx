@@ -293,6 +293,10 @@ export function SettingsContextGeneral() {
               handleChange({ enableAutoInstall: !form.enableAutoInstall })
             }
           />
+
+          <p className="settings-context-panel__hint">
+            {t("enable_auto_install_hint")}
+          </p>
         </div>
       )}
 

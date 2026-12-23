@@ -8,7 +8,7 @@ import {
 } from "@renderer/components";
 import { useTranslation } from "react-i18next";
 
-import type { DownloadSource, DownloadSourceHealth } from "@types";
+import type { DownloadSource } from "@types";
 import {
   NoEntryIcon,
   PlusCircleIcon,
@@ -17,7 +17,6 @@ import {
 } from "@primer/octicons-react";
 import { AddDownloadSourceModal } from "./add-download-source-modal";
 import { useAppDispatch, useToast } from "@renderer/hooks";
-import { formatThroughput } from "@renderer/helpers";
 import { useFormat } from "@renderer/hooks/use-format";
 import { DownloadSourceStatus } from "@shared";
 import { settingsContext } from "@renderer/context";
@@ -36,13 +35,6 @@ export function SettingsDownloadSources() {
   const [showAddDownloadSourceModal, setShowAddDownloadSourceModal] =
     useState(false);
   const [downloadSources, setDownloadSources] = useState<DownloadSource[]>([]);
-  // Per-source latency diagnostics: a source that answers slowly or not at
-  // all is reported instead of silently stalling every search that
-  // consults it. Probes are cached main-side for a minute.
-  const [sourceHealth, setSourceHealth] = useState<
-    Record<string, DownloadSourceHealth | null>
-  >({});
-  const [probingSourceId, setProbingSourceId] = useState<string | null>(null);
   const [hasLoadedDownloadSources, setHasLoadedDownloadSources] =
     useState(false);
   const [isSyncingDownloadSources, setIsSyncingDownloadSources] =
@@ -53,7 +45,7 @@ export function SettingsDownloadSources() {
   const { sourceUrl, clearSourceUrl } = useContext(settingsContext);
 
   const { t } = useTranslation("settings");
-  const { showSuccessToast, showErrorToast, showWarningToast } = useToast();
+  const { showSuccessToast, showErrorToast } = useToast();
   const { numberFormatter } = useFormat();
 
   const dispatch = useAppDispatch();
@@ -103,30 +95,6 @@ export function SettingsDownloadSources() {
 
     return () => clearInterval(intervalId);
   }, [downloadSources]);
-
-  const handleProbeSource = async (downloadSource: DownloadSource) => {
-    setProbingSourceId(downloadSource.id);
-    try {
-      const health = await window.electron.probeDownloadSourceHealth(
-        downloadSource.url
-      );
-      setSourceHealth((current) => ({
-        ...current,
-        [downloadSource.id]: health,
-      }));
-    } catch (error) {
-      showWarningToast(
-        t("source_health_unreachable", { httpStatus: null }),
-        error instanceof Error ? error.message : String(error)
-      );
-      setSourceHealth((current) => ({
-        ...current,
-        [downloadSource.id]: null,
-      }));
-    } finally {
-      setProbingSourceId(null);
-    }
-  };
 
   const handleRemoveSource = async (downloadSource: DownloadSource) => {
     setIsRemovingDownloadSource(true);
@@ -354,44 +322,6 @@ export function SettingsDownloadSources() {
                   </Button>
                 }
               />
-
-              <div className="settings-download-sources__health-row">
-                <Button
-                  type="button"
-                  theme="outline"
-                  disabled={probingSourceId === downloadSource.id}
-                  onClick={() => handleProbeSource(downloadSource)}
-                >
-                  {probingSourceId === downloadSource.id
-                    ? t("source_health_checking")
-                    : t("source_health_check")}
-                </Button>
-
-                {sourceHealth[downloadSource.id] && (
-                  <small
-                    className={`settings-download-sources__health-status settings-download-sources__health-status--${
-                      sourceHealth[downloadSource.id]?.status
-                    }`}
-                  >
-                    {sourceHealth[downloadSource.id]?.status === "healthy"
-                      ? t("source_health_ok", {
-                          latency: sourceHealth[downloadSource.id]?.latencyMs,
-                          throughput:
-                            sourceHealth[downloadSource.id]
-                              ?.throughputBytesPerSecond != null
-                              ? formatThroughput(
-                                  sourceHealth[downloadSource.id]
-                                    ?.throughputBytesPerSecond ?? 0
-                                )
-                              : "—",
-                        })
-                      : t("source_health_unreachable", {
-                          httpStatus:
-                            sourceHealth[downloadSource.id]?.httpStatus,
-                        })}
-                  </small>
-                )}
-              </div>
             </li>
           );
         })}

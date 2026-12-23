@@ -82,10 +82,14 @@ export interface CloudSaveRemoteStore {
   getDriveHygieneOverview(): Promise<DriveHygieneOverview>;
 
   /** Permanently deletes every app file sitting in the Drive trash. */
-  cleanupDriveTrash(): Promise<DriveCleanupResult>;
+  cleanupDriveTrash(
+    onProgress?: (deleted: number, total: number) => void
+  ): Promise<DriveCleanupResult>;
 
   /** Permanently deletes blobs referenced by no version manifest. */
-  deleteOrphanBlobs(): Promise<DriveCleanupResult>;
+  deleteOrphanBlobs(
+    onProgress?: (deleted: number, total: number) => void
+  ): Promise<DriveCleanupResult>;
 }
 
 export interface CreateSnapshotInput {

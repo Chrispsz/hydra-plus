@@ -2,6 +2,7 @@ import type {
   CloudSaveCustomPathBindings,
   CloudSaveState,
   GameShop,
+  RestoreManifestResponse,
 } from "@types";
 import { logger } from "@main/services/logger";
 
@@ -54,12 +55,32 @@ export const analyzeCloudSaveState = async (
   ]);
   const initialContext = suppliedOrCurrentContext;
   const activeRemoteSnapshot = remoteSnapshots[0] ?? null;
-  const originalRemoteManifest = activeRemoteSnapshot
-    ? await getRemoteSnapshotRestoreManifest(activeRemoteSnapshot, {
-        objectId,
-        shop,
-      })
-    : null;
+
+  // One unreadable manifest (e.g. "Restore manifest does not match its
+  // snapshot summary" after an interrupted Drive write) used to reject the
+  // whole analysis, taking the entire cloud panel down with it. The snapshot
+  // summary is still displayable, so degrade to a summary-only analysis and
+  // let the user repair or delete the snapshot from the history instead.
+  let originalRemoteManifest: RestoreManifestResponse | null = null;
+  let remoteManifestDegraded: string | null = null;
+
+  if (activeRemoteSnapshot) {
+    try {
+      originalRemoteManifest = await getRemoteSnapshotRestoreManifest(
+        activeRemoteSnapshot,
+        { objectId, shop }
+      );
+    } catch (error) {
+      remoteManifestDegraded =
+        error instanceof Error ? error.message : String(error);
+
+      logger.warn(
+        "[Cloud Save] Active snapshot manifest unreadable — degrading to summary-only analysis",
+        { shop, objectId, reason: remoteManifestDegraded }
+      );
+    }
+  }
+
   const remoteManifest = originalRemoteManifest;
   if (
     remoteManifest &&
@@ -201,6 +222,12 @@ export const analyzeCloudSaveState = async (
   let currentState: CloudSaveState;
   if (!activeRemoteSnapshot) {
     currentState = "untracked";
+  } else if (remoteManifestDegraded) {
+    // Never auto-sync against a snapshot we could not verify: "partial"
+    // reads as a warning in the UI, blocks automatic uploads and keeps the
+    // user in control of the repair (delete the snapshot or restore an
+    // older version from the history).
+    currentState = "partial";
   } else if (merge.conflicts.length > 0) {
     currentState = "conflict";
   } else if (
@@ -238,6 +265,7 @@ export const analyzeCloudSaveState = async (
     merge,
     mergedCustomPathRawPaths,
     mergedAggregateHash,
+    remoteManifestDegraded,
     state: {
       state: currentState,
       hasChanged: currentState !== "synced",

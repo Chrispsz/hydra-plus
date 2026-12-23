@@ -17,6 +17,7 @@ import {
   PixelDrainApi,
   FuckingFastApi,
   RootzApi,
+  VikingFileApi,
 } from "../hosters";
 import { TorrentService } from "../torrent-service";
 import {
@@ -47,6 +48,7 @@ import {
   setDownloadLayoutQueues,
 } from "../download-layout-state";
 import { shouldFinalizeDownload } from "./download-completion";
+import { recordDownloadHostSuccess } from "./download-host-stats";
 import { describeErrorCause } from "@main/helpers/download-error-handler";
 import { browserUserAgent } from "@main/helpers/browser-user-agent";
 import {
@@ -752,6 +754,14 @@ export class DownloadManager {
     game: Game,
     gameId: string
   ) {
+    // Real download outcome for the host ranking: this URI just completed.
+    // Magnet URIs are ignored by the recorder (no HTTP host).
+    void recordDownloadHostSuccess(
+      download.uri,
+      download.fileSize ?? 0,
+      Date.now() - download.timestamp
+    ).catch(() => {});
+
     const userPreferences = await db.get<string, UserPreferences | null>(
       levelKeys.userPreferences,
       { valueEncoding: "json" }
@@ -1385,6 +1395,8 @@ export class DownloadManager {
         return this.getRootzDownloadOptions(download, resumingFilename);
       case Downloader.ArchiveOrg:
         return this.getArchiveOrgDownloadOptions(download, resumingFilename);
+      case Downloader.VikingFile:
+        return this.getVikingFileDownloadOptions(download, resumingFilename);
       default:
         return null;
     }
@@ -1553,6 +1565,26 @@ export class DownloadManager {
     );
   }
 
+  private static async getVikingFileDownloadOptions(
+    download: Download,
+    resumingFilename?: string
+  ) {
+    logger.log(
+      `[DownloadManager] Processing VikingFile download for URI: ${download.uri}`
+    );
+    const downloadUrl = await VikingFileApi.getDownloadUrl(download.uri);
+    const filename = this.resolveFilename(
+      resumingFilename,
+      download.uri,
+      downloadUrl
+    );
+    return this.buildDownloadOptions(
+      downloadUrl,
+      download.downloadPath,
+      filename
+    );
+  }
+
   private static async getDownloadPayload(download: Download) {
     const downloadId = levelKeys.game(download.shop, download.objectId);
 
@@ -1661,6 +1693,28 @@ export class DownloadManager {
           url: downloadUrl,
           save_path: download.downloadPath,
         };
+      }
+      case Downloader.VikingFile: {
+        logger.log(
+          `[DownloadManager] Processing VikingFile download for URI: ${download.uri}`
+        );
+        try {
+          const downloadUrl = await VikingFileApi.getDownloadUrl(download.uri);
+          logger.log(`[DownloadManager] VikingFile direct URL obtained`);
+          return {
+            action: "start",
+            game_id: downloadId,
+            url: downloadUrl,
+            save_path: download.downloadPath,
+            header: `User-Agent: ${browserUserAgent}`,
+          };
+        } catch (error) {
+          logger.error(
+            `[DownloadManager] Error processing VikingFile download:`,
+            error
+          );
+          throw error;
+        }
       }
       default:
         return undefined;

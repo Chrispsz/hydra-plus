@@ -61,6 +61,7 @@ export const getCloudSaveOverview = async (
       totalSizeBytes: analysis.localSnapshot.totalSizeBytes,
     },
     isAutomaticSyncEnabled,
+    remoteManifestDegraded: analysis.remoteManifestDegraded ?? null,
     suggestedAction: getSuggestedCloudSaveAction(
       state,
       analysis.merge.restoreEntryIds.length +

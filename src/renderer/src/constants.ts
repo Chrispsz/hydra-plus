@@ -10,6 +10,7 @@ export const DOWNLOADER_NAME = {
   [Downloader.Hydra]: "Nimbus",
   [Downloader.Rootz]: "Rootz",
   [Downloader.ArchiveOrg]: "Archive.org",
+  [Downloader.VikingFile]: "VikingFile",
 };
 
 export const MAX_MINUTES_TO_SHOW_IN_PLAYTIME = 120;

@@ -208,14 +208,9 @@ export const runAutomaticCloudSaveSyncDetailed = async (
           observation.observationKey,
           "settled"
         );
-        logger.info("[Cloud Save] Automatic sync finished", {
-          shop,
-          objectId,
-          trigger,
-          action: result.action,
-          initialState: result.initialState,
-          finalState: result.finalState,
-        });
+        logger.info(
+          `[Cloud Save] Automatic sync finished { shop: '${shop}', objectId: '${objectId}', trigger: '${trigger}', action: '${result.action}', initialState: '${result.initialState}', finalState: '${result.finalState}' }`
+        );
         emitAutomaticSyncEvent({
           gameId: { objectId, shop },
           trigger,

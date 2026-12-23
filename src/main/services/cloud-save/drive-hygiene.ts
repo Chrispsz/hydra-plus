@@ -1,5 +1,6 @@
 import { assertCloudSaveDriveLinked } from "./cloud-save-access";
 import { getCloudSaveRemoteStore } from "./remote-store";
+import { WindowManager } from "@main/services/window-manager";
 
 /**
  * Google Drive hygiene operations for the settings screen: storage usage,
@@ -16,11 +17,23 @@ export const getGoogleDriveHygieneOverview = async () => {
 export const cleanupGoogleDriveTrash = async () => {
   await assertCloudSaveDriveLinked();
   const store = await getCloudSaveRemoteStore();
-  return store.cleanupDriveTrash();
+  return store.cleanupDriveTrash((deleted, total) => {
+    WindowManager.sendToAppWindows("on-google-drive-cleanup-progress", {
+      kind: "trash",
+      deleted,
+      total,
+    });
+  });
 };
 
 export const deleteGoogleDriveOrphanBlobs = async () => {
   await assertCloudSaveDriveLinked();
   const store = await getCloudSaveRemoteStore();
-  return store.deleteOrphanBlobs();
+  return store.deleteOrphanBlobs((deleted, total) => {
+    WindowManager.sendToAppWindows("on-google-drive-cleanup-progress", {
+      kind: "orphan",
+      deleted,
+      total,
+    });
+  });
 };

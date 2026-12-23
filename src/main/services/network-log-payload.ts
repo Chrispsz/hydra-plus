@@ -1,5 +1,6 @@
 const REDACTED_VALUE = "[REDACTED]";
 const CIRCULAR_VALUE = "[Circular]";
+const MAX_LOGGED_ARRAY_ITEMS = 8;
 
 const sensitiveKeys = new Set([
   "accesstoken",
@@ -86,6 +87,18 @@ const sanitizePayload = (value: unknown, seen: WeakSet<object>): unknown => {
 
   seen.add(value);
   if (Array.isArray(value)) {
+    // Big response arrays (catalogue candidates, game lists...) used to be
+    // walked element by element and turned into hundreds of log lines.
+    // Keep a small sample and summarise the rest.
+    if (value.length > MAX_LOGGED_ARRAY_ITEMS) {
+      return [
+        ...value
+          .slice(0, MAX_LOGGED_ARRAY_ITEMS)
+          .map((item) => sanitizePayload(item, seen)),
+        `[... ${value.length - MAX_LOGGED_ARRAY_ITEMS} more items]`,
+      ];
+    }
+
     const result = value.map((item) => sanitizePayload(item, seen));
     seen.delete(value);
     return result;

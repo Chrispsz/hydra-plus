@@ -460,13 +460,8 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("addDownloadSource", url),
   removeDownloadSource: (url: string, removeAll?: boolean) =>
     ipcRenderer.invoke("removeDownloadSource", url, removeAll),
-  getDownloadSources: () => ipcRenderer.invoke("getDownloadSources"),
-  probeDownloadSourceHealth: (sourceUrl: string) =>
-    ipcRenderer.invoke("probeDownloadSourceHealth", sourceUrl),
-  getCachedDownloadUrisHealth: (uris: string[]) =>
-    ipcRenderer.invoke("getCachedDownloadUrisHealth", uris),
-  probeDownloadUrisHealth: (uris: string[]) =>
-    ipcRenderer.invoke("probeDownloadUrisHealth", uris),
+  getDownloadHostStats: (uris: string[]) =>
+    ipcRenderer.invoke("getDownloadHostStats", uris),
   syncDownloadSources: () => ipcRenderer.invoke("syncDownloadSources"),
 
   /* Library */
@@ -781,6 +776,31 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.on("on-download-halted", listener);
     return () => ipcRenderer.removeListener("on-download-halted", listener);
   },
+  onDownloadFailed: (
+    cb: (payload: { gameTitle: string; error: string | null }) => void
+  ) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { gameTitle: string; error: string | null }
+    ) => cb(payload);
+    ipcRenderer.on("on-download-failed", listener);
+    return () => ipcRenderer.removeListener("on-download-failed", listener);
+  },
+  onGoogleDriveCleanupProgress: (
+    cb: (payload: {
+      kind: "trash" | "orphan";
+      deleted: number;
+      total: number;
+    }) => void
+  ) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      payload: { kind: "trash" | "orphan"; deleted: number; total: number }
+    ) => cb(payload);
+    ipcRenderer.on("on-google-drive-cleanup-progress", listener);
+    return () =>
+      ipcRenderer.removeListener("on-google-drive-cleanup-progress", listener);
+  },
   onGameExecutableNotFound: (
     cb: (shop: GameShop, objectId: string) => void
   ) => {
@@ -838,6 +858,7 @@ contextBridge.exposeInMainWorld("electron", {
         needsAuth?: boolean;
         needsSubscription?: boolean;
         ifModifiedSince?: Date;
+        logResponseBody?: boolean;
       }
     ) =>
       ipcRenderer.invoke("hydraApiCall", {
@@ -848,6 +869,7 @@ contextBridge.exposeInMainWorld("electron", {
           needsAuth: options?.needsAuth,
           needsSubscription: options?.needsSubscription,
           ifModifiedSince: options?.ifModifiedSince,
+          logResponseBody: options?.logResponseBody,
         },
       }),
     post: (

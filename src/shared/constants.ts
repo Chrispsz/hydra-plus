@@ -10,6 +10,7 @@ export enum Downloader {
   FuckingFast = 9,
   Rootz = 11,
   ArchiveOrg = 14,
+  VikingFile = 15,
 }
 
 export enum AuthPage {
