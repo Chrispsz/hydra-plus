@@ -99,6 +99,14 @@ if (process.defaultApp) {
 }
 
 const initializeApp = async () => {
+  // First line of every session. The diagnostics dossier concatenates log
+  // files across versions; without this banner, an error logged by a
+  // version that already fixed the problem keeps looking current in every
+  // future dump ("old problems never resolved").
+  logger.log(
+    `[Startup] Hydra Plus ${app.getVersion()} booting (Electron ${process.versions.electron}, ${process.platform} ${process.arch})`
+  );
+
   // Make the LevelDB provably open before maintenance, loadState or any
   // early DB consumer runs. classic-level defers operations during its lazy
   // open and surfaces open failures as bare "Database is not open" errors

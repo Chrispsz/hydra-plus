@@ -150,6 +150,19 @@ export const runPostUpdateMaintenance = async (): Promise<void> => {
     logger.warn("Failed to clear local notifications data", error);
   }
 
+  // The download-source health probe system was removed in 4.15.0 (it
+  // measured catalog feed hosts, not the real downloads, and structurally
+  // never answered for torrents). Older installs still carry its sublevel
+  // with stale ranged-GET probe scores; best-effort one-time-per-version
+  // wipe so the picker's history is the only source of truth.
+  try {
+    await db
+      .sublevel("downloadSourceHealth", { valueEncoding: "json" })
+      .clear();
+  } catch (error) {
+    logger.warn("Failed to clear download-source health probes", error);
+  }
+
   try {
     await db.compactRange("\u0000", "\uffff");
   } catch (error) {
