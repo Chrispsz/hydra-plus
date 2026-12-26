@@ -6,7 +6,7 @@ import { GameShop, type Game, type UserPreferences } from "@types";
 import { db, gamesSublevel, levelKeys } from "@main/level";
 import { updateGameExecutablePath } from "./update-executable-path";
 import {
-  clearCloudSaveLaunchGuard,
+  clearCloudSaveLaunchGuardPersisted,
   canRunAutomaticCloudSaveSync,
   canCreateCloudSaveUploadGuard,
   createPendingCloudSaveCustomPathApproval,
@@ -14,7 +14,7 @@ import {
   rotateCloudSavePrefixGeneration,
   runAutomaticCloudSaveSyncDetailed,
   runWithCloudSaveLaunchGate,
-  setCloudSaveLaunchGuard,
+  setCloudSaveLaunchGuardPersisted,
   shouldBlockGameLaunchForCloudSave,
 } from "@main/services/cloud-save";
 import {
@@ -740,7 +740,7 @@ const redirectBlockedCloudSaveLaunch = (
   if (failureCode) {
     searchParams.set("cloudSaveFailureCode", failureCode);
   }
-  clearCloudSaveLaunchGuard(objectId, shop);
+  void clearCloudSaveLaunchGuardPersisted(objectId, shop);
   WindowManager.closeGameLauncherWindow();
   WindowManager.redirectToGameWindow(
     `game/${shop}/${objectId}?${searchParams.toString()}`
@@ -791,7 +791,7 @@ const launchResolvedGame = async (
 
   if (isWindowsExecutable(parsedPath)) {
     if (!compatibilityContext) {
-      clearCloudSaveLaunchGuard(objectId, shop);
+      void clearCloudSaveLaunchGuardPersisted(objectId, shop);
       return null;
     }
 
@@ -807,7 +807,7 @@ const launchResolvedGame = async (
       onlineFixEnv
     );
     if (launched) return null;
-    clearCloudSaveLaunchGuard(objectId, shop);
+    void clearCloudSaveLaunchGuardPersisted(objectId, shop);
   }
 
   const pid = launchNatively(
@@ -833,7 +833,10 @@ const launchGameWithCloudSaveChecks = async (
 
   const gameKey = levelKeys.game(shop, objectId);
   const game = await gamesSublevel.get(gameKey);
-  clearCloudSaveLaunchGuard(objectId, shop);
+  // Clearing both stores covers the case where a previous session set a
+  // guard and the game exited without the launcher noticing (e.g. the
+  // launcher restarted while the game was still running).
+  void clearCloudSaveLaunchGuardPersisted(objectId, shop);
 
   const steamProtocolLaunch =
     shop === "steam"
@@ -1005,10 +1008,21 @@ const launchGameWithCloudSaveChecks = async (
     );
   }
 
+  // A remote snapshot whose blobs vanished from Drive (interrupted upload,
+  // manual file deletion) used to hard-block the launch with
+  // "restore_failed". The local saves are untouched — the failure was
+  // never the user's fault and the game is perfectly playable. Degrade
+  // to a warning: launch proceeds, the cloud panel shows the failure
+  // code, and the snapshot can be repaired or deleted from the history.
+  const remoteBlobMissingFailure =
+    preLaunchOutcome.status === "failed" &&
+    (preLaunchOutcome.errorCode?.startsWith("cloud_save_remote_blob_missing") ??
+      false);
+
   if (
     shouldBlockGameLaunchForCloudSave(
       preLaunchResult,
-      preLaunchOutcome.status === "failed"
+      preLaunchOutcome.status === "failed" && !remoteBlobMissingFailure
     )
   ) {
     logger.warn("[Cloud Save] Game launch blocked by pre-launch sync", {
@@ -1046,8 +1060,19 @@ const launchGameWithCloudSaveChecks = async (
     return null;
   }
 
+  if (remoteBlobMissingFailure) {
+    logger.warn(
+      "[Cloud Save] Pre-launch restore incomplete — remote snapshot blob missing; launching with local saves",
+      {
+        shop,
+        objectId,
+        errorCode: preLaunchOutcome.errorCode ?? null,
+      }
+    );
+  }
+
   if (cloudSaveContext) {
-    setCloudSaveLaunchGuard(objectId, shop, {
+    void setCloudSaveLaunchGuardPersisted(objectId, shop, {
       environmentId: cloudSaveContext.environmentId,
       baseRemoteHash: preLaunchResult?.remoteHash ?? null,
       uploadAllowed: canCreateCloudSaveUploadGuard(

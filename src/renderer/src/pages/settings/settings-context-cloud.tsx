@@ -39,6 +39,9 @@ export function SettingsContextCloud() {
 
   const isDriveLinked = Boolean(status?.linked);
   const isDriveAvailable = !status?.requiresClientSetup;
+  // Exact signal from the main-process refresh-failure circuit breaker:
+  // only true after Google rejected the refresh token — not when offline.
+  const isDriveReauthRequired = Boolean(status?.reauthRequired);
   const retention =
     userPreferences?.cloudSaveSnapshotRetention ?? DEFAULT_SNAPSHOT_RETENTION;
   const periodicSyncMinutes =
@@ -249,6 +252,31 @@ export function SettingsContextCloud() {
             </Button>
           )}
         </div>
+
+        {isDriveReauthRequired ? (
+          <div className="settings-context-cloud__account settings-context-cloud__account--reauth">
+            <span className="settings-context-cloud__account-email">
+              <XCircleFillIcon className="settings-context-cloud__icon-error" />
+              {t("google_drive_reauth_hint")}
+            </span>
+            <Button
+              type="button"
+              theme="primary"
+              onClick={handleConnect}
+              disabled={isConnecting || !isDriveAvailable}
+            >
+              {isConnecting
+                ? t("google_drive_connecting")
+                : t("google_drive_reconnect")}
+            </Button>
+          </div>
+        ) : null}
+
+        {isDriveLinked && status?.plaintextTokenFallback ? (
+          <p className="settings-context-cloud__hint">
+            {t("google_drive_plaintext_token_hint")}
+          </p>
+        ) : null}
 
         {!isDriveLinked && !isDriveAvailable ? (
           <p className="settings-context-cloud__hint">

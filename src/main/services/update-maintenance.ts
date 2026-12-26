@@ -1,5 +1,6 @@
 import { app, session } from "electron";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { logsPath } from "@main/constants";
@@ -62,6 +63,23 @@ const deleteDirectoryWithSize = async (dir: string): Promise<number> => {
   const size = await directorySize(dir);
   await fs.promises.rm(dir, { recursive: true, force: true });
   return size;
+};
+
+/**
+ * Purges the electron-updater staging cache on Linux
+ * (~/.cache/hydra-plus-updater). It only holds staged differential downloads
+ * of PREVIOUS versions — after a successful install they are pure garbage,
+ * and a stale cache is exactly what makes the next differential update
+ * corrupt or oversized. electron-updater re-creates the directory on demand.
+ */
+const purgeLinuxUpdaterCache = async (): Promise<number> => {
+  if (process.platform !== "linux") return 0;
+
+  const cacheBase =
+    process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache");
+  return deleteDirectoryWithSize(
+    path.join(cacheBase, "hydra-plus-updater")
+  ).catch(() => 0);
 };
 
 const pruneOldLogs = async (): Promise<number> => {
@@ -141,6 +159,7 @@ export const runPostUpdateMaintenance = async (): Promise<void> => {
 
   await cleanupPortableUpdateCache();
   freedBytes += await pruneOldLogs().catch(() => 0);
+  freedBytes += await purgeLinuxUpdaterCache();
 
   // The local notifications feature was removed; older installs may still
   // carry its sublevel. Best-effort one-time-per-version wipe.

@@ -949,4 +949,9 @@ export interface GoogleDriveCloudStatus {
   requiresClientSetup: boolean;
   /** True when the refresh token could not be encrypted by the OS keyring. */
   plaintextTokenFallback: boolean;
+  /**
+   * True when Google rejected the stored refresh token (circuit breaker):
+   * the link exists but is unusable until the user reconnects.
+   */
+  reauthRequired: boolean;
 }

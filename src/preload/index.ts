@@ -1000,6 +1000,7 @@ contextBridge.exposeInMainWorld("electron", {
     return () => ipcRenderer.removeListener("preflight-progress", listener);
   },
   checkForUpdates: () => ipcRenderer.invoke("checkForUpdates"),
+  downloadUpdate: () => ipcRenderer.invoke("downloadUpdate"),
   restartAndInstallUpdate: () => ipcRenderer.invoke("restartAndInstallUpdate"),
   exportDiagnostics: () => ipcRenderer.invoke("exportDiagnostics"),
 

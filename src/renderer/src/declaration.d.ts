@@ -639,6 +639,7 @@ declare global {
       cb: (event: AppUpdaterEvent) => void
     ) => () => Electron.IpcRenderer;
     checkForUpdates: () => Promise<boolean>;
+    downloadUpdate: () => Promise<void>;
     restartAndInstallUpdate: () => Promise<void>;
     exportDiagnostics: () => Promise<string>;
 

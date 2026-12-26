@@ -21,6 +21,7 @@ export * from "./get-cloud-save-overview";
 export * from "./get-cloud-save-v2-file-details";
 export * from "./list-remote-game-snapshots";
 export * from "./launch-guard";
+export * from "./launch-guard-store";
 export * from "./operation-gate";
 export * from "./replace-restore-targets";
 export * from "./resolve-remote-snapshot-targets";

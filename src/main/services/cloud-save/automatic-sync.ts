@@ -18,10 +18,8 @@ import { getCloudSaveGameContext } from "./cloud-save-game-context";
 import { getCloudSaveErrorDetails } from "./cloud-save-error-details";
 import { isCloudSaveEnvironmentChangedError } from "./environment-guard";
 import { isCloudSaveExecutableMissingError } from "./executable-path-guard";
-import {
-  canUploadCloudSaveAfterLaunch,
-  consumeCloudSaveLaunchGuard,
-} from "./launch-guard";
+import { canUploadCloudSaveAfterLaunch } from "./launch-guard";
+import { consumeCloudSaveLaunchGuardWithFallback } from "./launch-guard-store";
 import { CloudSaveOperationCoordinator } from "./operation-coordinator";
 import {
   classifyAutomaticCloudSaveFailure,
@@ -332,7 +330,7 @@ export const runAutomaticCloudSavePostExit = async (
   objectId: string,
   shop: GameShop
 ): Promise<SyncGameCloudSaveResult | null> => {
-  const guard = consumeCloudSaveLaunchGuard(objectId, shop);
+  const guard = await consumeCloudSaveLaunchGuardWithFallback(objectId, shop);
   if (!(await isGoogleDriveCloudLinked())) {
     return null;
   }

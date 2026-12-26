@@ -1,6 +1,7 @@
 import { logger } from "@main/services";
 import { isGoogleDriveCloudLinked } from "@main/services/cloud-save/remote-store";
 import { getDriveAccountEmail } from "@main/services/cloud-save/remote-store/google-drive/drive-client";
+import { isDriveReauthRequired } from "@main/services/cloud-save/drive-reauth-state";
 import {
   isGoogleClientIdConfiguredAtBuildTime,
   resolveGoogleClientId,
@@ -34,6 +35,10 @@ const getGoogleDriveStatus = async () => {
     clientIdConfigured,
     requiresClientSetup: !clientIdConfigured,
     plaintextTokenFallback: await isGoogleDriveTokenPlaintextFallback(),
+    // Exact signal from the refresh-failure circuit breaker: only true after
+    // Google actually rejected the refresh token (invalid_grant and friends)
+    // — never merely because the machine is offline.
+    reauthRequired: linked && isDriveReauthRequired(),
   };
 };
 

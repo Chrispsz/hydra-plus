@@ -39,6 +39,25 @@ export class UpdateManager {
     return false;
   }
 
+  /**
+   * Manual in-app download of the pending update. Used when the user kept
+   * the background auto-download off: the banner's "download now" button
+   * calls this instead of opening the browser. electron-updater verifies
+   * the sha512 from latest-linux.yml before accepting the staged file, so
+   * the download is checksum-verified the same way the automatic flow is.
+   *
+   * Progress and completion still arrive through the existing
+   * "autoUpdaterEvent" channel ("update-download-progress" /
+   * "update-downloaded"), which the listeners above already forward.
+   */
+  public static async downloadUpdate() {
+    if (!app.isPackaged) {
+      throw new Error("update_download_unavailable_in_dev");
+    }
+
+    return autoUpdater.downloadUpdate();
+  }
+
   public static async checkForUpdates() {
     // Windows portable: electron-updater cannot replace a portable exe (its
     // quitAndInstall is a no-op there) — the built-in portable updater owns
