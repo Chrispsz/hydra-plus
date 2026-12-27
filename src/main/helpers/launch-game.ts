@@ -1,7 +1,8 @@
-import { shell } from "electron";
+import { Notification, shell } from "electron";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import i18n from "i18next";
 import { GameShop, type Game, type UserPreferences } from "@types";
 import { db, gamesSublevel, levelKeys } from "@main/level";
 import { updateGameExecutablePath } from "./update-executable-path";
@@ -492,6 +493,33 @@ const cleanupStaleCompatibilityProcesses = async (
   }
 };
 
+/**
+ * The Online-Fix chain degrades silently today: when direct Proton fails and
+ * the game starts through umu-run, the user only sees "launching…" — even
+ * though the fallback is exactly what the code comments warn about for
+ * online sessions (umu blanks the Steam client context). Surface the real
+ * status through the OS notification; best-effort, never fails a launch.
+ */
+const notifyOnlineFixDegradedLaunch = (reason: string | null): void => {
+  logger.warn(
+    "Online-Fix session degraded: running through the umu-run fallback",
+    { reason }
+  );
+
+  try {
+    if (!Notification.isSupported()) return;
+
+    new Notification({
+      title: i18n.t("app.online_fix_fallback_title"),
+      body: i18n.t("app.online_fix_fallback_body", {
+        reason: reason ?? "unknown",
+      }),
+    }).show();
+  } catch {
+    // A notification surface must never take down a successful launch.
+  }
+};
+
 const launchWindowsBinaryOnLinux = async (
   gameKey: string,
   objectId: string,
@@ -501,7 +529,8 @@ const launchWindowsBinaryOnLinux = async (
   launchFlags: string[] | null,
   useMangohud: boolean,
   useGamemode: boolean,
-  onlineFixEnv: Record<string, string> | null
+  onlineFixEnv: Record<string, string> | null,
+  shop: GameShop
 ): Promise<boolean> => {
   const { protonPath, winePrefixPath } = compatibilityContext;
 
@@ -525,6 +554,8 @@ const launchWindowsBinaryOnLinux = async (
   // Spacewar context (SteamAppId 480, overlay session id) is the recipe
   // proven by the community launchers (SOFL/OFLL) and by Steam itself.
   // umu stays below as the universal fallback.
+  let onlineFixDirectProtonFailureReason: string | null = null;
+
   if (onlineFixEnv && isValidProtonForDirectLaunch(protonPath)) {
     try {
       const steamRuntimeEntryPoint = await findSteamRuntimeEntryPoint();
@@ -547,10 +578,29 @@ const launchWindowsBinaryOnLinux = async (
       PowerSaveBlockerManager.markCompatibilityLaunchStarted(gameKey);
       return true;
     } catch (error) {
+      onlineFixDirectProtonFailureReason =
+        error instanceof Error ? error.message : null;
       logger.warn(
         "Online-Fix direct Proton launch failed — falling back to umu-run",
         error
       );
+
+      // The failed attempt can leave a half-spawned wineserver bound to
+      // the very prefix umu-run is about to reuse; terminate it before the
+      // fallback runs (the pre-launch cleanup only fired once, before the
+      // direct attempt).
+      try {
+        await cleanupStaleCompatibilityProcesses(
+          shop,
+          objectId,
+          winePrefixPath
+        );
+      } catch (cleanupError) {
+        logger.warn(
+          "Stale compatibility cleanup between Online-Fix attempts failed",
+          cleanupError
+        );
+      }
     }
   }
 
@@ -573,6 +623,11 @@ const launchWindowsBinaryOnLinux = async (
       extraEnv: onlineFixEnv ?? undefined,
     });
     PowerSaveBlockerManager.markCompatibilityLaunchStarted(gameKey);
+
+    if (onlineFixEnv) {
+      notifyOnlineFixDegradedLaunch(onlineFixDirectProtonFailureReason);
+    }
+
     return true;
   } catch (error) {
     logger.error(
@@ -804,7 +859,8 @@ const launchResolvedGame = async (
       launchFlags,
       useMangohud,
       useGamemode,
-      onlineFixEnv
+      onlineFixEnv,
+      shop
     );
     if (launched) return null;
     void clearCloudSaveLaunchGuardPersisted(objectId, shop);

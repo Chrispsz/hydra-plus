@@ -200,15 +200,33 @@ const requestFreshAccessToken = async (): Promise<string> => {
     throw toTokenRefreshError(error);
   }
 
+  // A successful refresh proves the account healthy — and is also the one
+  // moment the plaintext refresh token sits decrypted in memory. If it
+  // was stored with the base64 fallback (no OS keyring at link time) and
+  // one is available now, upgrade it in place so the user never has to
+  // re-link just because a keyring appeared.
+  const record: GoogleDriveTokensRecord = {
+    encryptedRefreshToken: tokens.encryptedRefreshToken,
+    accessToken: data.access_token,
+    expirationTimestamp:
+      Date.now() + data.expires_in * 1000 - EXPIRATION_OFFSET_IN_MS,
+    ...(tokens.plaintextFallback ? { plaintextFallback: true } : {}),
+  };
+
+  if (tokens.plaintextFallback && safeStorage.isEncryptionAvailable()) {
+    const { payload, plaintextFallback } = encryptSecret(refreshToken);
+    record.encryptedRefreshToken = payload;
+    if (plaintextFallback) {
+      record.plaintextFallback = true;
+    } else {
+      delete record.plaintextFallback;
+    }
+    logger.log("Google Drive refresh token migrated to OS keyring encryption");
+  }
+
   await db.put<string, GoogleDriveTokensRecord>(
     levelKeys.googleDriveOAuth,
-    {
-      encryptedRefreshToken: tokens.encryptedRefreshToken,
-      accessToken: data.access_token,
-      expirationTimestamp:
-        Date.now() + data.expires_in * 1000 - EXPIRATION_OFFSET_IN_MS,
-      ...(tokens.plaintextFallback ? { plaintextFallback: true } : {}),
-    },
+    record,
     { valueEncoding: "json" }
   );
 

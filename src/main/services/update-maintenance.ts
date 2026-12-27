@@ -5,6 +5,7 @@ import path from "node:path";
 
 import { logsPath } from "@main/constants";
 import { db, levelKeys } from "@main/level";
+import { removeOutdatedAppImages } from "@main/helpers/linux-desktop-integration";
 import { logger } from "./logger";
 import { cleanupPortableUpdateCache } from "./portable-updater";
 
@@ -23,6 +24,37 @@ const REGENERABLE_CACHE_DIRS = [
   "DawnCache",
   "ShaderCache",
 ];
+
+/** The GPU-related subset, purgeable on demand at runtime. */
+const GPU_CACHE_DIRS = [
+  "GPUCache",
+  "DawnGraphiteCache",
+  "DawnWebGPUCache",
+  "DawnCache",
+  "ShaderCache",
+];
+
+/**
+ * Purges the regenerable GPU/shader caches. A corrupted cache is the
+ * classic cause of a GPU process that dies in a fast crash loop, so this
+ * is the self-heal for the crash-storm guard in index.ts.
+ */
+export const purgeGpuCaches = async (): Promise<number> => {
+  const userData = app.getPath("userData");
+  let freedBytes = 0;
+
+  for (const dir of GPU_CACHE_DIRS) {
+    freedBytes +=
+      (await deleteDirectoryWithSize(path.join(userData, dir)).catch(
+        () => 0
+      )) || 0;
+  }
+
+  logger.warn(
+    `GPU caches purged (${(freedBytes / 1024 / 1024).toFixed(2)} MB freed)`
+  );
+  return freedBytes;
+};
 
 const isLevelNotFound = (error: unknown): boolean =>
   error instanceof Error &&
@@ -160,6 +192,11 @@ export const runPostUpdateMaintenance = async (): Promise<void> => {
   await cleanupPortableUpdateCache();
   freedBytes += await pruneOldLogs().catch(() => 0);
   freedBytes += await purgeLinuxUpdaterCache();
+
+  // Leftover versioned AppImages next to the running one (manual browser
+  // downloads from the pre-in-app-updater era) are pure garbage after the
+  // update; the file currently in use is never touched.
+  freedBytes += await removeOutdatedAppImages(logger).catch(() => 0);
 
   // The local notifications feature was removed; older installs may still
   // carry its sublevel. Best-effort one-time-per-version wipe.

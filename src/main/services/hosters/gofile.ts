@@ -73,6 +73,7 @@ export class GofileApi {
   private static readonly cacheVersion = 1;
   private static token?: string;
   private static authorizePromise?: Promise<string>;
+  private static authorizePromiseForced = false;
   private static websiteTokenSecret?: string;
   private static websiteTokenSecretPromise?: Promise<string>;
 
@@ -482,10 +483,19 @@ export class GofileApi {
       return this.token;
     }
 
-    if (!forceRefresh && this.authorizePromise) {
+    // Deduplicate concurrent refreshes even when forced: several in-flight
+    // requests hitting a rejected token at once would otherwise each mint
+    // a new guest account (rate-limit surface) and race on the cache file.
+    // A forced caller waiting on an in-flight non-forced refresh gets a new
+    // forced promise instead of the cached one.
+    if (
+      this.authorizePromise &&
+      (!forceRefresh || this.authorizePromiseForced)
+    ) {
       return this.authorizePromise;
     }
 
+    this.authorizePromiseForced = forceRefresh;
     this.authorizePromise = (async () => {
       if (!forceRefresh) {
         const cachedToken = await this.loadCachedGuestToken();
@@ -500,6 +510,7 @@ export class GofileApi {
       return token;
     })().finally(() => {
       this.authorizePromise = undefined;
+      this.authorizePromiseForced = false;
     });
 
     return this.authorizePromise;

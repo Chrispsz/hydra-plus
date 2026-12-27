@@ -1,3 +1,9 @@
+// Node 24 (Electron 41) removed `util.isObject`/`isFunction`, which bundled
+// dependencies like sudo-prompt still call. Importing the shim at the very
+// top of the main entry patches them for EVERY consumer, not just the
+// module that historically broke (closeGame).
+import "@main/helpers/node-util-compat";
+
 import {
   app,
   BrowserWindow,
@@ -23,6 +29,7 @@ import {
   DownloadOrchestrator,
   cleanupPortableUpdateCache,
   runPostUpdateMaintenance,
+  purgeGpuCaches,
 } from "@main/services";
 import resources from "@locales";
 import { TorrentService } from "./services/torrent-service";
@@ -32,6 +39,7 @@ import { GameShop, UserPreferences } from "@types";
 import { launchGame } from "./helpers";
 import { refreshPortableShortcutLauncher } from "./helpers/shortcut-launch";
 import { cleanupStaleAppImageMounts } from "./helpers/cleanup-stale-appimage-mounts";
+import { syncLinuxDesktopEntry } from "./helpers/linux-desktop-integration";
 import { loadState, startDownloadEngine } from "./main";
 import { NativeAddon } from "./services/native-addon";
 
@@ -129,6 +137,13 @@ const initializeApp = async () => {
   // alive in /tmp; release the ones no live process refers to anymore.
   void cleanupStaleAppImageMounts().catch((error) => {
     logger.error("Failed to clean stale AppImage mounts", error);
+  });
+
+  // electron-updater renames the AppImage on every update and unlinks the
+  // previous file; desktop entries created by AppImageLauncher keep
+  // pointing at the dead path, so heal them on every boot.
+  void syncLinuxDesktopEntry(logger).catch((error) => {
+    logger.error("Failed to sync the Linux desktop entry", error);
   });
 
   // After every new version: purge regenerable caches + compact the database
@@ -266,6 +281,15 @@ app.on("browser-window-created", (_, window) => {
   optimizer.watchWindowShortcuts(window);
 });
 
+// Chromium's GPU process is the one child whose fast crash loop (a native
+// SIGSEGV inside the graphics stack, e.g. RADV/Wayland) kills the UI. A
+// corrupted GPU/shader cache is the classic self-recurring cause, so on a
+// crash storm the caches are purged (they regenerate) and the log says so;
+// if the storm persists the user can boot the AppImage with --disable-gpu.
+const GPU_CRASH_STORM_WINDOW_MS = 60_000;
+const GPU_CRASH_STORM_THRESHOLD = 3;
+const gpuCrashTimestamps: number[] = [];
+
 app.on("child-process-gone", (_event, details) => {
   logger.error("Child process gone", {
     type: details.type,
@@ -273,6 +297,27 @@ app.on("child-process-gone", (_event, details) => {
     exitCode: details.exitCode,
     serviceName: details.serviceName,
     name: details.name,
+  });
+
+  if (details.type !== "GPU" || details.reason !== "crashed") return;
+
+  const now = Date.now();
+  gpuCrashTimestamps.push(now);
+  while (
+    gpuCrashTimestamps.length &&
+    now - gpuCrashTimestamps[0] > GPU_CRASH_STORM_WINDOW_MS
+  ) {
+    gpuCrashTimestamps.shift();
+  }
+
+  if (gpuCrashTimestamps.length < GPU_CRASH_STORM_THRESHOLD) return;
+
+  gpuCrashTimestamps.length = 0;
+  logger.error(
+    "GPU process crashed repeatedly — purging GPU caches; if it keeps happening, launch the AppImage with --disable-gpu"
+  );
+  void purgeGpuCaches().catch((error) => {
+    logger.warn("Failed to purge GPU caches after a crash storm", error);
   });
 });
 

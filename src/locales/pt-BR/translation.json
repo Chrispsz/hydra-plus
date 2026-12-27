@@ -6,7 +6,9 @@
     "error_boundary_copied": "Copiado",
     "error_boundary_origin": "Origem",
     "error_boundary_component_trace": "Rastreamento de componentes",
-    "error_boundary_restart": "Reiniciar"
+    "error_boundary_restart": "Reiniciar",
+    "online_fix_fallback_title": "Online-Fix: execução degradada",
+    "online_fix_fallback_body": "O Proton direto falhou ({{reason}}); o jogo foi iniciado pelo fallback umu-run. Se a sessão online não funcionar, consulte proton.log na pasta de logs."
   },
   "home": {
     "hot": "Populares",

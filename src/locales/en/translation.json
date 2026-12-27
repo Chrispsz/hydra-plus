@@ -6,7 +6,9 @@
     "error_boundary_copied": "Copied",
     "error_boundary_origin": "Origin",
     "error_boundary_component_trace": "Component trace",
-    "error_boundary_restart": "Restart"
+    "error_boundary_restart": "Restart",
+    "online_fix_fallback_title": "Online-Fix: degraded launch",
+    "online_fix_fallback_body": "Direct Proton failed ({{reason}}); the game started through the umu-run fallback. If the online session does not work, check proton.log in the logs folder."
   },
   "home": {
     "no_results": "No results found",

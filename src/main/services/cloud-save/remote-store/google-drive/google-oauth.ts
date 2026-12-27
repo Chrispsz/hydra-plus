@@ -9,6 +9,7 @@ import {
   getGoogleDriveRefreshToken,
   saveGoogleDriveTokens,
 } from "./drive-token-store";
+import { clearDriveReauthRequired } from "../../drive-reauth-state";
 import { probeGoogleDriveAccess } from "./drive-client";
 import { resolveGoogleClientId, resolveGoogleClientSecret } from "./config";
 
@@ -169,6 +170,12 @@ export const startGoogleDriveAuth = async (): Promise<{ linked: true }> => {
         accessToken: data.access_token,
         expiresIn: data.expires_in,
       });
+
+      // A successful re-link supersedes any stale reauth state: without
+      // this, the periodic-sync circuit breaker only clears on the FIRST
+      // access-token refresh (~55 min later), so a freshly reconnected
+      // account keeps showing "reauth required" and stays paused.
+      clearDriveReauthRequired();
 
       // Fail fast with an actionable error when the OAuth client's project
       // does not have the Google Drive API enabled. The probe reads the

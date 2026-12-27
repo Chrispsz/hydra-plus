@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { logsPath } from "@main/constants";
 import { db, levelKeys } from "@main/level";
+import { describeLinuxDesktopIntegration } from "@main/helpers/linux-desktop-integration";
 import { isGoogleClientIdConfiguredAtBuildTime } from "./cloud-save/remote-store/google-drive/config";
 import {
   isGoogleDriveLinked,
@@ -112,6 +113,7 @@ const buildDiagnosticsDossier = async (): Promise<string> => {
       `  electron: ${process.versions.electron}`,
       `  chrome: ${process.versions.chrome}`,
       `  node: ${process.versions.node}`,
+      ...describeLinuxDesktopIntegration(),
     ].join("\n")
   );
 
