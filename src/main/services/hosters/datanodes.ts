@@ -2,6 +2,7 @@ import { AxiosError } from "axios";
 
 import { HydraApi } from "../hydra-api";
 import { logger } from "../logger";
+import { DatanodesWebResolver } from "./datanodes-web";
 
 interface UnlockResponse {
   link: string;
@@ -17,8 +18,50 @@ interface UnlockResponse {
 const TRANSIENT_UNLOCK_STATUSES = new Set([502, 503, 504]);
 const UNLOCK_RETRY_DELAY_MS = 2_500;
 
+const isRouterLevelNotFound = (error: AxiosError) => {
+  if (error.response?.status !== 404) return false;
+  const body = error.response?.data;
+  // The route-missing signature is Go's router default; a missing file
+  // answers with the API's own JSON error object instead.
+  return typeof body === "string" && body.includes("404 page not found");
+};
+
 export class DatanodesApi {
+  /**
+   * API-first: when the unlock route is missing from the deployed Hydra
+   * backend (removed around 2026-12-23), fall back to driving DataNodes'
+   * own web flow in a real Chromium window.
+   */
+  public static async getDownloadOptions(uri: string): Promise<{
+    url: string;
+    headers?: Record<string, string>;
+  }> {
+    try {
+      const link = await this.unlockViaApi(uri);
+      return { url: link };
+    } catch (error) {
+      if (
+        !(error instanceof AxiosError) ||
+        !isRouterLevelNotFound(error) ||
+        !DatanodesWebResolver.isUsable
+      ) {
+        throw error;
+      }
+
+      logger.warn(
+        "[Datanodes] The Hydra API unlock route is gone (404 page not found); using the web resolver"
+      );
+
+      return DatanodesWebResolver.resolve(uri);
+    }
+  }
+
   public static async getDownloadUrl(uri: string): Promise<string> {
+    const { url } = await this.getDownloadOptions(uri);
+    return url;
+  }
+
+  private static async unlockViaApi(uri: string): Promise<string> {
     for (let attempt = 0; ; attempt += 1) {
       try {
         const response = await HydraApi.post<UnlockResponse>(

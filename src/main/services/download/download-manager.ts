@@ -1484,7 +1484,9 @@ export class DownloadManager {
     download: Download,
     resumingFilename?: string
   ) {
-    const downloadUrl = await DatanodesApi.getDownloadUrl(download.uri);
+    const { url: downloadUrl, headers } = await DatanodesApi.getDownloadOptions(
+      download.uri
+    );
     const filename = this.resolveFilename(
       resumingFilename,
       download.uri,
@@ -1493,7 +1495,8 @@ export class DownloadManager {
     return this.buildDownloadOptions(
       downloadUrl,
       download.downloadPath,
-      filename
+      filename,
+      headers
     );
   }
 

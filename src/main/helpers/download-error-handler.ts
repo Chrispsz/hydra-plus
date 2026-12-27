@@ -23,6 +23,13 @@ const handleHydraUnlockError = (
   }
 
   if (status === 404) {
+    // A router-level 404 ("404 page not found") means the unlock route is
+    // gone from the deployed backend — the hoster itself did not answer, so
+    // "file not found" would be misleading.
+    const body = err.response?.data;
+    if (typeof body === "string" && body.includes("404 page not found")) {
+      return { ok: false, error: DownloadError.HosterUnlockUnavailable };
+    }
     return { ok: false, error: DownloadError.HosterUnlockFileNotFound };
   }
 
