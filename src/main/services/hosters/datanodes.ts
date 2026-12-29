@@ -28,45 +28,64 @@ const isRouterLevelNotFound = (error: AxiosError) => {
 
 export class DatanodesApi {
   /**
-   * API-first: when the unlock route is missing from the deployed Hydra
-   * backend (removed around 2026-12-23), fall back to driving DataNodes'
-   * own web flow in a real Chromium window.
+   * API-first: the deployed backend removed the unlock route (observed
+   * 2026-12-23 — confirmed 2026-12-29 against the very endpoint Hydra Neo
+   * 5.0.4 ships with: only /hosters/vikingfile/unlock is still served), and
+   * before the removal it answered 401 entitlement errors. Whenever the
+   * API cannot unlock — missing route, entitlement, outage that survived
+   * the retry — drive DataNodes' own web flow in a real Chromium window
+   * instead. A cancellation is the one error that must not trigger the
+   * fallback.
    */
-  public static async getDownloadOptions(uri: string): Promise<{
+  public static async getDownloadOptions(
+    uri: string,
+    signal?: AbortSignal
+  ): Promise<{
     url: string;
     headers?: Record<string, string>;
   }> {
     try {
-      const link = await this.unlockViaApi(uri);
+      const link = await this.unlockViaApi(uri, signal);
       return { url: link };
     } catch (error) {
-      if (
-        !(error instanceof AxiosError) ||
-        !isRouterLevelNotFound(error) ||
-        !DatanodesWebResolver.isUsable
-      ) {
+      if (signal?.aborted || !DatanodesWebResolver.isUsable) {
         throw error;
       }
 
-      logger.warn(
-        "[Datanodes] The Hydra API unlock route is gone (404 page not found); using the web resolver"
-      );
+      if (error instanceof AxiosError && isRouterLevelNotFound(error)) {
+        logger.warn(
+          "[Datanodes] The Hydra API unlock route is gone (404 page not found); using the web resolver"
+        );
+      } else {
+        logger.warn(
+          "[Datanodes] The Hydra API could not unlock this link; using the web resolver",
+          error instanceof Error ? error.message : error
+        );
+      }
 
-      return DatanodesWebResolver.resolve(uri);
+      return DatanodesWebResolver.resolve(uri, signal);
     }
   }
 
-  public static async getDownloadUrl(uri: string): Promise<string> {
-    const { url } = await this.getDownloadOptions(uri);
+  public static async getDownloadUrl(
+    uri: string,
+    signal?: AbortSignal
+  ): Promise<string> {
+    const { url } = await this.getDownloadOptions(uri, signal);
     return url;
   }
 
-  private static async unlockViaApi(uri: string): Promise<string> {
+  private static async unlockViaApi(
+    uri: string,
+    signal?: AbortSignal
+  ): Promise<string> {
     for (let attempt = 0; ; attempt += 1) {
+      signal?.throwIfAborted();
       try {
         const response = await HydraApi.post<UnlockResponse>(
           "/hosters/datanodes/unlock",
-          { url: uri }
+          { url: uri },
+          { signal }
         );
 
         if (!response?.link) {

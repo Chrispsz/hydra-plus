@@ -54,7 +54,10 @@ const CLOUD_SAVE_LOG_PATTERN =
 const readFilteredTail = async (maxLines: number): Promise<string> => {
   const entries: string[] = [];
 
-  for (const fileName of ["logs.txt", "error.txt"]) {
+  // The [Cloud Save] lines are info-level: logs.txt/error.txt alone miss
+  // every one of them (the 2026-12-29 dossier came out empty because of
+  // that), so info.txt must be scanned too.
+  for (const fileName of ["logs.txt", "info.txt", "error.txt"]) {
     const content = await fs
       .readFile(path.join(logsPath, fileName), "utf8")
       .catch(() => "");

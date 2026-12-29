@@ -1374,7 +1374,8 @@ export class DownloadManager {
   }
 
   private static async getJsDownloadOptions(
-    download: Download
+    download: Download,
+    signal?: AbortSignal
   ): Promise<JsDownloadOptions | null> {
     const resumingFilename = download.folderName || undefined;
 
@@ -1384,7 +1385,11 @@ export class DownloadManager {
       case Downloader.PixelDrain:
         return this.getPixelDrainDownloadOptions(download, resumingFilename);
       case Downloader.Datanodes:
-        return this.getDatanodesDownloadOptions(download, resumingFilename);
+        return this.getDatanodesDownloadOptions(
+          download,
+          resumingFilename,
+          signal
+        );
       case Downloader.FuckingFast:
         return this.getFuckingFastDownloadOptions(download, resumingFilename);
       case Downloader.Mediafire:
@@ -1482,10 +1487,12 @@ export class DownloadManager {
 
   private static async getDatanodesDownloadOptions(
     download: Download,
-    resumingFilename?: string
+    resumingFilename?: string,
+    signal?: AbortSignal
   ) {
     const { url: downloadUrl, headers } = await DatanodesApi.getDownloadOptions(
-      download.uri
+      download.uri,
+      signal
     );
     const filename = this.resolveFilename(
       resumingFilename,
@@ -1588,7 +1595,10 @@ export class DownloadManager {
     );
   }
 
-  private static async getDownloadPayload(download: Download) {
+  private static async getDownloadPayload(
+    download: Download,
+    signal?: AbortSignal
+  ) {
     const downloadId = levelKeys.game(download.shop, download.objectId);
 
     switch (download.downloader) {
@@ -1628,7 +1638,10 @@ export class DownloadManager {
         };
       }
       case Downloader.Datanodes: {
-        const downloadUrl = await DatanodesApi.getDownloadUrl(download.uri);
+        const downloadUrl = await DatanodesApi.getDownloadUrl(
+          download.uri,
+          signal
+        );
         return {
           action: "start",
           game_id: downloadId,
@@ -1734,7 +1747,7 @@ export class DownloadManager {
     const downloadId = levelKeys.game(download.shop, download.objectId);
     this.preparedJsDownloads.delete(downloadId);
 
-    const options = await this.getJsDownloadOptions(download);
+    const options = await this.getJsDownloadOptions(download, signal);
     if (!options) {
       throw new Error("Failed to validate download URL");
     }
@@ -1948,7 +1961,7 @@ export class DownloadManager {
     preparedOptions: JsDownloadOptions | null
   ) {
     const options =
-      preparedOptions ?? (await this.getJsDownloadOptions(download));
+      preparedOptions ?? (await this.getJsDownloadOptions(download, signal));
 
     if (!options) {
       throw new Error("Failed to get download options for JS downloader");
@@ -2043,7 +2056,7 @@ export class DownloadManager {
     signal: AbortSignal
   ) {
     logger.log("[DownloadManager] Using native libtorrent downloader");
-    const payload = await this.getDownloadPayload(download);
+    const payload = await this.getDownloadPayload(download, signal);
     signal.throwIfAborted();
     const isSelectiveTorrentStart =
       download.downloader === Downloader.Torrent &&

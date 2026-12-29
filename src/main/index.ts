@@ -321,11 +321,31 @@ app.on("child-process-gone", (_event, details) => {
   });
 });
 
-app.on("render-process-gone", (_event, _webContents, details) => {
+let lastRendererReloadAt = 0;
+
+app.on("render-process-gone", (_event, webContents, details) => {
   logger.error("Render process gone", {
     reason: details.reason,
     exitCode: details.exitCode,
   });
+
+  // The 4.15.4 logs caught one renderer SIGSEGV (exitCode 139): the window
+  // survives with a dead surface until the app is restarted. Reload the
+  // crashed main window so the UI comes back on its own. The cooldown keeps
+  // a crash loop from turning into a reload loop.
+  if (details.reason !== "crashed" && details.reason !== "oom") return;
+  if (webContents.isDestroyed()) return;
+
+  const mainWindow = WindowManager.mainWindow;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (webContents !== mainWindow.webContents) return;
+
+  const now = Date.now();
+  if (now - lastRendererReloadAt < 30_000) return;
+  lastRendererReloadAt = now;
+
+  logger.warn("Reloading the main window after a renderer crash");
+  mainWindow.webContents.reload();
 });
 
 const handleRunGame = async (shop: GameShop, objectId: string) => {
